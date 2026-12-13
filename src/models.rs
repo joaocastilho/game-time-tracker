@@ -47,6 +47,79 @@ pub struct Session {
     pub duration_secs: u64,
 }
 
+pub const DEFAULT_NOTIFICATION_DURATION_SECS: u64 = 5;
+pub const MIN_NOTIFICATION_DURATION_SECS: u64 = 1;
+pub const MAX_NOTIFICATION_DURATION_SECS: u64 = 60;
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum NotificationPosition {
+    #[default]
+    BottomRight,
+    TopRight,
+    BottomLeft,
+    TopLeft,
+}
+
+impl NotificationPosition {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::BottomRight => "bottom-right",
+            Self::TopRight => "top-right",
+            Self::BottomLeft => "bottom-left",
+            Self::TopLeft => "top-left",
+        }
+    }
+
+    pub fn from_str_opt(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "bottom-right" => Some(Self::BottomRight),
+            "top-right" => Some(Self::TopRight),
+            "bottom-left" => Some(Self::BottomLeft),
+            "top-left" => Some(Self::TopLeft),
+            _ => None,
+        }
+    }
+}
+
+fn default_notifications_enabled() -> bool {
+    true
+}
+
+fn default_notification_duration_secs() -> u64 {
+    DEFAULT_NOTIFICATION_DURATION_SECS
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Settings {
+    #[serde(default = "default_notifications_enabled")]
+    pub notifications_enabled: bool,
+    #[serde(default = "default_notification_duration_secs")]
+    pub notification_duration_secs: u64,
+    #[serde(default)]
+    pub notification_position: NotificationPosition,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            notifications_enabled: default_notifications_enabled(),
+            notification_duration_secs: default_notification_duration_secs(),
+            notification_position: NotificationPosition::default(),
+        }
+    }
+}
+
+impl Settings {
+    /// Return a duration clamped safely to `[1, 60]` seconds.
+    pub fn effective_duration_secs(&self) -> u64 {
+        self.notification_duration_secs.clamp(
+            MIN_NOTIFICATION_DURATION_SECS,
+            MAX_NOTIFICATION_DURATION_SECS,
+        )
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct State {
     #[serde(default)]
@@ -158,5 +231,80 @@ mod tests {
     fn test_generate_id_strips_edge_dashes() {
         let id = Game::generate_id("!Minecraft!");
         assert_eq!(id, "minecraft");
+    }
+
+    #[test]
+    fn test_generate_id_truncates_over_64_chars_without_trailing_dash() {
+        let long_name = "a".repeat(63) + " " + "bbbbbb";
+        let id = Game::generate_id(&long_name);
+        assert!(id.len() <= 64);
+        assert!(!id.ends_with('-'));
+        assert_eq!(id, "a".repeat(63));
+
+        let super_long = "word ".repeat(30);
+        let id2 = Game::generate_id(&super_long);
+        assert!(id2.len() <= 64);
+        assert!(!id2.ends_with('-'));
+    }
+
+    #[test]
+    fn test_session_deserialization_defaults_optional_fields() {
+        let raw = r#"{"start":"2026-12-13T10:00:00Z"}"#;
+        let loaded: Session = serde_json::from_str(raw).unwrap();
+        assert!(loaded.end.is_none());
+        assert_eq!(loaded.duration_secs, 0);
+    }
+
+    #[test]
+    fn test_settings_default_and_serde_defaults() {
+        let defaults = Settings::default();
+        assert!(defaults.notifications_enabled);
+        assert_eq!(
+            defaults.notification_duration_secs,
+            DEFAULT_NOTIFICATION_DURATION_SECS
+        );
+        assert_eq!(defaults.effective_duration_secs(), 5);
+
+        let from_empty: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(from_empty, defaults);
+
+        let partial: Settings =
+            serde_json::from_str(r#"{"notification_duration_secs":12}"#).unwrap();
+        assert!(partial.notifications_enabled);
+        assert_eq!(partial.notification_duration_secs, 12);
+        assert_eq!(
+            partial.notification_position,
+            NotificationPosition::BottomRight
+        );
+
+        let with_pos: Settings =
+            serde_json::from_str(r#"{"notification_position":"top-left"}"#).unwrap();
+        assert_eq!(
+            with_pos.notification_position,
+            NotificationPosition::TopLeft
+        );
+    }
+
+    #[test]
+    fn test_settings_effective_duration_clamps_bounds() {
+        let too_low = Settings {
+            notifications_enabled: true,
+            notification_duration_secs: 0,
+            notification_position: NotificationPosition::BottomRight,
+        };
+        assert_eq!(
+            too_low.effective_duration_secs(),
+            MIN_NOTIFICATION_DURATION_SECS
+        );
+
+        let too_high = Settings {
+            notifications_enabled: true,
+            notification_duration_secs: 999,
+            notification_position: NotificationPosition::TopRight,
+        };
+        assert_eq!(
+            too_high.effective_duration_secs(),
+            MAX_NOTIFICATION_DURATION_SECS
+        );
     }
 }
