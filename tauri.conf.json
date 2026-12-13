@@ -13,11 +13,11 @@
         "windows": [
             {
                 "label": "main",
-                "title": "Game Time Tracker - Management",
-                "width": 700,
-                "height": 650,
-                "minWidth": 500,
-                "minHeight": 400,
+                "title": "Game Time Tracker",
+                "width": 880,
+                "height": 680,
+                "minWidth": 520,
+                "minHeight": 440,
                 "visible": false,
                 "center": true
             }
@@ -31,7 +31,10 @@
         "targets": ["nsis"],
         "publisher": "Joao Castilho",
         "icon": [
-            "icons/icon.png"
+            "icons/32x32.png",
+            "icons/128x128.png",
+            "icons/icon.png",
+            "icons/icon.ico"
         ]
     }
 }
