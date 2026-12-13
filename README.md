@@ -1,90 +1,95 @@
 # Game Time Tracker
+
 [![CI](https://github.com/joaocastilho/game-time-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/joaocastilho/game-time-tracker/actions/workflows/ci.yml)
 
-A blazing fast, zero-friction background application for Windows that automatically tracks how long you play your games. Powered by **Tauri 2.0**, it combines a robust Rust backend with a lightweight web frontend. No cloud accounts, no overhead, and no manual start/stop required.
+A fast, zero-friction Windows system tray application that automatically tracks how long you play games across every launcher. Built with **Rust** and **Tauri 2.0**, it runs silently in the background, stores all data locally in human-readable JSON, and provides a native desktop ledger for inspecting and managing your game library and session history.
+
+---
 
 ## Features
 
-- **Blazing Fast backend**: Built on Rust for extremely low memory footprint and CPU utilization while running silently in the system tray.
-- **Tauri 2.0 Web GUI**: A clean, responsive management interface (Vanilla HTML/JS) that remembers its last window size and uses the full window with internal scrollbars.
-- **Automatic Tracking**: Detects configured games via polling (5s, single snapshot per tick) and records play sessions accurately. Non-system `*.exe` dropdown ordered by **last started** (most recent first) lets you see exactly what the tracker sees.
-- **Process Finder Dropdown**: Add/Edit game `Executable` uses a filterable dropdown of running non-system applications (filters `WINDIR`, only `*.exe`, deduped). Type to filter, `▼` to see all, `↻` to refresh (no auto-refresh).
-- **Game Management**: `Tracked Games` list shows `Running` badge, total play time, session count. `➕ Add Game` is at the **bottom** with extra spacing, behind a toggle (hidden until opened). Executable autocomplete is manual-refresh only.
-- **Edit Tracking & Sessions**: `✎ Edit` corrects `Name`/`Executable` (validates 100-char, alphanumeric name, `.exe`, duplicate exe check, `↻` dropdown). Expand `Show Sessions (N) ▼` (hidden behind button) to see history, then `+ Add Session` (also hidden) to add. Add Session uses **Hours/Minutes → auto-fills Start from End (default `now`)**, but `Start`/`End` (`datetime-local` with seconds `step="1"`) remain editable. Edit/delete individual sessions, orphaned sessions listed separately.
-- **Full-Window Layout**: `Tracked Games` fills available height; expanded `Session list` (`45vh`) and `Add Session` form (`32vh`) gain internal vertical scrollbars instead of growing the window. Generous gaps (`28-32px`) between header, list, and `Add Game`.
-- **Crash Resilient**: Atomic writes (`*.tmp.<pid>-<nanos>`, `fsync`, randomized temp, `create_dir_all` parent, cross-device `tmp2`+`rename`), pending-session recovery with per-session zero-duration fallback, zombie-session close, gap detection (`600s`), pruning (`100` per game), and malformed JSON `warn` + default (no crash).
-- **Local Data**: All data stored locally in editable JSON files. You own your data.
-- **Auto-Start**: `gtt install` / `gtt uninstall` via `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (quoted path for spaces, preserves `REG_SZ` vs `REG_EXPAND_SZ`, exact PATH match, streaming `md5`).
+### Automatic Background Tracking
+- **Minimal-overhead polling**: Scans running processes every 5 seconds using `sysinfo` with minimal `ProcessRefreshKind::nothing()` refreshes (skipping CPU, memory, disk, environment, and GPU counter queries) and O(1) normalized lookup per game.
+- **Crash & sleep resilient**:
+  - Persists active sessions to `state.json` with `last_seen` timestamps so unexpected shutdowns or crashes recover cleanly on next launch.
+  - Detects sleep/hibernate gaps (`> 600s`) and closes active sessions at `last_seen` rather than inflating duration with sleep time.
+  - Discards accidental launches shorter than 60 seconds and prunes histories to the 100 most recent sessions per game.
+  - Uses atomic writes (`*.tmp.<pid>-<nanos>-<seq>` + `fsync` + same-directory rename) and falls back gracefully on malformed JSON without crashing or wiping active sessions.
+- **Desktop tracking notifications**: Displays a sleek, non-focus-stealing, always-on-top corner popup (`"Tracking started"`, game title, lifetime hours logged, executable, live countdown bar, and dismiss button) whenever a game launches so you know tracking is active. Configure on/off, display duration (`1–60s`, default `5s`), and screen corner (`Bottom right`, `Top right`, `Bottom left`, `Top left`) via the header bell icon, the bottom status bar, or `settings.json`, with a **Test on desktop** preview button.
+- **Stat-cached JSON reads**: Caches deserialized files by `(mtime, length, save_epoch)` so idle UI polls and tracker ticks skip redundant disk reads and JSON parsing while picking up manual external edits immediately.
 
-## Installation
+### Desktop Interface
+- **Playtime overview & 14-day sparkbar**: Opens straight into your total tracked playtime (live-ticking with `tabular-nums` when a game is running), library/session/average metrics, and a 14-day daily activity bar strip.
+- **Search & 1-click sorting**: Filter by game title or executable (`/` shortcut) and switch instantly between **Playtime**, **Recent**, **A–Z**, and **Running** order.
+- **Dedicated Sessions view**: Click any game to open its full telemetry header (total playtime, session count, average, longest, executable copy button, and live active-session banner) and a date-grouped session ledger (`Today`, `Yesterday`, calendar date) with daily subtotals and `Newest` / `Oldest` ordering.
+- **Fast game & session management**:
+  - **Add / Edit Game modal** with a keyboard-navigable combobox of currently running non-system `.exe` apps (ordered by most recently launched), 1-click quick-pick rows, and automatic game-name suggestions.
+  - **Log / Edit Session modal** with quick duration presets (`15m`, `30m`, `1h`, `2h`, `3h`), hours/minutes inputs that compute `Start` from `End`, direct `datetime-local` editing (to the second), and live duration validation.
+  - **Orphaned history support**: Sessions belonging to removed games remain inspectable in a read-only section with 1-click cleanup.
+- **Dark & Light themes**: Obsidian dark theme by default with a high-contrast light theme toggle in the header, zero-flicker live updates, custom confirmation dialogs, toast notifications, and remembered window size.
+- **Keyboard shortcuts**: `/` filter games, `N` add game (or log session in detail view), `,` notification settings, `R` refresh library, `Esc` / `Alt+Left` return to library.
 
-Game Time Tracker is distributed as a single Windows standalone executable (`nsis` bundle, `targets: ["nsis"]`).
+### System Tray & Auto-Start
+- **Single-instance tray app**: Left-clicking or double-clicking the tray icon (or launching `gtt.exe` again) restores and focuses the window. Closing the window hides it to the tray without stopping tracking.
+- **Tray menu (right-click)**:
+  - **Manage Games**: Opens the management window.
+  - **Edit Sessions**: Opens `sessions.json` in your default text editor.
+  - **Open Data Folder**: Opens `%APPDATA%\game-time-tracker\` in Explorer (also available from the header folder button).
+  - **Quit**: Signals clean tracker shutdown and exits.
+- **Windows startup integration**: `gtt install` copies the binary to `%APPDATA%\game-time-tracker\gtt.exe`, adds the folder to your user `PATH`, and registers `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 
-1. Download the latest `gtt.exe` from Releases (Windows only, `target/release/gtt.exe`).
-2. Place it in a permanent location on your drive.
-3. To enable auto-start on Windows login, open a terminal in that folder and run:
+---
 
-```bash
+## Installation & CLI
+
+Download the latest Windows release (`gtt.exe`) or build from source, then run:
+
+```powershell
+# Start the tracker and system tray icon
+gtt
+
+# Install to %APPDATA%\game-time-tracker, add to user PATH, and enable auto-start on login
 gtt install
-```
 
-To disable auto-start later, run:
-
-```bash
+# Remove auto-start entry and PATH entry (preserves your JSON data files)
 gtt uninstall
 ```
 
-Other OS releases have been cleared – this project is Windows-only.
-
-## Usage
-
-Simply run `gtt.exe` to start the tracker. It will appear in your system tray. The window remembers its last size.
-
-### System Tray Menu (Right-Click)
-
-- **Manage Games**: Opens the management window where you can:
-  - View tracked games with `● tracking` / `○ idle`, `Total Play Time`, `Average` and `Last played` (visible in `✎ Edit` as `Total Play Time: … across N session(s)` + `Average / Last played`).
-  - Expand `Show Sessions (N)` (hidden behind button) to see history. `+ Add Session` is also hidden – click to reveal the add form.
-  - **Add Game** at the **bottom** (centered, `12px 24px`) – click to open the add form (hidden until then). Pick `Executable` from the dropdown (non-system, last-started first, `↻` to refresh).
-  - `✎ Edit` a game to correct `Name`/`Executable` (dropdown) and manage its sessions without losing focus (auto-refresh paused while editing).
-- **Edit Sessions**: Directly opens your `sessions.json` in your default text editor for manual corrections.
-- **Open Data Folder**: Opens the directory where all tracker data is stored.
-- **Quit**: Cleanly stops the tracker (`should_stop` + `stop_tx`, `SeqCst`) and exits.
-
-### Add Session
-
-Open a game → `Show Sessions` → `+ Add Session`:
-- Enter `Hours`/`Mins` → `Start` auto-calculated as `End - duration` (`End` defaults to now). Or edit `Start`/`End` directly (both `datetime-local` with seconds).
-- `Add` validates `End >= Start`, recomputes `duration_secs`, persists via atomic save.
+---
 
 ## Data Storage
 
-All configuration and session data is stored in your user configuration folder: `%APPDATA%/game-time-tracker/` (e.g., `C:\Users\<user>\AppData\Roaming\game-time-tracker\` – falls back to `%TEMP%/game-time-tracker` if unwritable).
+All data is stored locally as plain, editable JSON in `%APPDATA%\game-time-tracker\` (falling back to `%TEMP%\game-time-tracker\` if unavailable):
 
-Files include:
-- `games.json`: Your configured games (`id` truncated to 64, `name`/`executable` max 100).
-- `sessions.json`: Your recorded session history. You can manually edit `start`/`end` times; `duration_secs` is recomputed on next edit.
-- `state.json`: Internal tracking state used for crash recovery (`active_sessions`, `last_seen` with `#[serde(default)]`).
+| File | Purpose |
+| --- | --- |
+| `games.json` | Tracked game rules (`id`, `name`, `executable`) |
+| `sessions.json` | Completed session history per game ID (`start`, `end`, `duration_secs`) |
+| `state.json` | Active in-progress sessions and `last_seen` timestamp for crash recovery |
+| `settings.json` | Desktop notification preferences (`notifications_enabled`, `notification_duration_secs`, `notification_position`) |
 
-*Note: All files are human-readable JSON. Corrupted JSON is logged as `warn` and defaults are used (no crash, zombie handling deferred to avoid data loss).*
+---
 
-## Building from Source
+## Development & Building from Source
 
-To build Game Time Tracker yourself, you will need Rust 1.75+ and Windows 10 or later.
-Tauri 2.0 automatically bundles the `ui` folder into the final binary during the `cargo build` phase.
+### Requirements
+- **OS**: Windows 10 or later (WebView2 is pre-installed on Windows 10/11)
+- **Toolchain**: Rust stable (MSRV 1.85+)
 
-```bash
-# Clone the repository
-git clone https://github.com/joaocastilho/game-time-tracker
-cd game-time-tracker
+### Commands
 
-# Build native Windows binary with the Tauri web view
+```powershell
+# Run local CI checks (rustfmt, clippy -D warnings, all tests)
+cargo run --bin ci
+
+# Run individual checks
+cargo fmt -- --check
+cargo clippy -- -D warnings
+cargo test --all-targets
+
+# Build debug / optimized release binary (bundles ui/ automatically)
+cargo build
 cargo build --release
 ```
 
-The compiled Windows binary will be located at `target/release/gtt.exe` (also `target/x86_64-pc-windows-msvc/release/gtt.exe` when cross-built; other OS targets have been removed).
-
-## Requirements
-
-- **OS**: Windows 10 or later (Requires WebView2, which is pre-installed on Windows 10/11) – Windows-only, other OS releases cleared.
-- **Build**: Rust 1.75+ (only required if compiling from source)
+The release binary is output to `target/release/gtt.exe` (built with `strip = true`, `lto = "thin"`, and `codegen-units = 1`).

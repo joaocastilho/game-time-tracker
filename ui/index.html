@@ -1,1523 +1,538 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark light">
     <title>Game Time Tracker</title>
-    <style>
-        :root {
-            --bg-color: #1a1a1a;
-            --surface-color: #2d2d2d;
-            --text-color: #e0e0e0;
-            --primary-color: #4CAF50;
-            --primary-hover: #45a049;
-            --danger-color: #f44336;
-            --danger-hover: #d32f2f;
-            --border-color: #404040;
-            --accent-color: #61afef;
-        }
-
-        html {
-            height: 100%;
-        }
-
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            background-color: var(--bg-color);
-            color: var(--text-color);
-            margin: 0;
-            padding: 28px;
-            display: flex;
-            flex-direction: column;
-            gap: 32px;
-            height: 100vh;
-            max-height: 100vh;
-            overflow: hidden;
-            box-sizing: border-box;
-        }
-
-        .main-section {
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            min-height: 0;
-            overflow: hidden;
-        }
-
-        .main-section h2 {
-            flex-shrink: 0;
-        }
-
-        h1, h2 {
-            margin: 0;
-            font-weight: 500;
-        }
-        
-        h1 {
-            font-size: 1.5rem;
-            color: #fff;
-            padding-bottom: 10px;
-            border-bottom: 1px solid var(--border-color);
-        }
-
-        h2 {
-            font-size: 1.2rem;
-            margin-bottom: 10px;
-        }
-
-        .header-controls {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-
-        button {
-            background-color: var(--surface-color);
-            color: var(--text-color);
-            border: 1px solid var(--border-color);
-            padding: 8px 16px;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 14px;
-            transition: all 0.2s;
-        }
-
-        button:hover {
-            background-color: #3d3d3d;
-        }
-
-        button.primary {
-            background-color: var(--primary-color);
-            color: white;
-            border: none;
-        }
-
-        button.primary:hover {
-            background-color: var(--primary-hover);
-        }
-
-        button.danger {
-            background-color: transparent;
-            color: var(--danger-color);
-            border: 1px solid var(--danger-color);
-        }
-
-        button.danger:hover {
-            background-color: var(--danger-color);
-            color: white;
-        }
-
-        button.small {
-            padding: 4px 8px;
-            font-size: 12px;
-        }
-
-        button.icon-btn {
-            padding: 4px 8px;
-            font-size: 12px;
-            line-height: 1;
-        }
-
-        .game-list {
-            display: flex;
-            flex-direction: column;
-            gap: 20px;
-            flex: 1;
-            min-height: 0;
-            max-height: none;
-            overflow-y: auto;
-            padding-right: 6px;
-            padding-bottom: 12px;
-        }
-
-        .game-item.orphaned-item {
-            opacity: 0.7;
-            border-style: dashed;
-        }
-
-        .game-item.orphaned-item .game-name.orphaned {
-            color: #aaa;
-            font-style: italic;
-        }
-
-        .orphaned-header {
-            font-size: 1rem;
-            font-weight: 600;
-            color: #888;
-            padding: 10px 0 5px;
-            border-bottom: 1px solid var(--border-color);
-            margin-bottom: 10px;
-        }
-
-        ::-webkit-scrollbar {
-            width: 8px;
-        }
-        ::-webkit-scrollbar-track {
-            background: var(--bg-color);
-        }
-        ::-webkit-scrollbar-thumb {
-            background: var(--surface-color);
-            border-radius: 4px;
-        }
-        ::-webkit-scrollbar-thumb:hover {
-            background: #3d3d3d;
-        }
-
-        .game-item {
-            background-color: var(--surface-color);
-            border-radius: 8px;
-            padding: 16px;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            border: 1px solid var(--border-color);
-        }
-
-        .game-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            cursor: pointer;
-            user-select: none;
-        }
-        
-        .game-title-area {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-
-        .game-actions {
-            display: flex;
-            gap: 6px;
-            align-items: center;
-        }
-
-        .game-name {
-            font-weight: 600;
-            font-size: 1.1rem;
-        }
-
-        .running-badge {
-            background-color: rgba(76, 175, 80, 0.2);
-            color: var(--primary-color);
-            padding: 2px 6px;
-            border-radius: 4px;
-            font-size: 12px;
-            font-weight: bold;
-            display: flex;
-            align-items: center;
-            gap: 4px;
-        }
-        
-        .running-badge::before {
-            content: "▶";
-            font-size: 10px;
-        }
-
-        .game-details {
-            font-size: 0.9rem;
-            color: #aaa;
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-        }
-        
-        .game-stat {
-            font-family: monospace;
-        }
-
-        .add-game-section {
-            background-color: var(--surface-color);
-            padding: 18px;
-            border-radius: 8px;
-            border: 1px solid var(--border-color);
-            display: flex;
-            flex-direction: column;
-            gap: 16px;
-            flex-shrink: 0;
-            max-height: 40vh;
-            overflow-y: auto;
-            margin-top: 8px;
-        }
-
-        .add-game-section.hidden {
-            display: none;
-        }
-
-        .add-game-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-
-        .input-group {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            position: relative;
-        }
-
-        .input-group label {
-            width: 80px;
-            font-size: 0.95rem;
-            flex-shrink: 0;
-        }
-
-        input[type="text"], input[type="datetime-local"], input[type="number"] {
-            flex-grow: 1;
-            background-color: var(--bg-color);
-            border: 1px solid var(--border-color);
-            color: var(--text-color);
-            padding: 8px 12px;
-            border-radius: 4px;
-            font-size: 14px;
-            min-width: 0;
-        }
-
-        input[type="text"]:focus, input[type="datetime-local"]:focus, input[type="number"]:focus {
-            outline: none;
-            border-color: var(--primary-color);
-        }
-
-        .autocomplete-container {
-            position: relative;
-            flex-grow: 1;
-            display: flex;
-            gap: 0;
-        }
-
-        .autocomplete-container input {
-            flex-grow: 1;
-            border-top-right-radius: 0;
-            border-bottom-right-radius: 0;
-            border-right: none;
-        }
-
-        .dropdown-btn {
-            border-top-left-radius: 0;
-            border-bottom-left-radius: 0;
-            padding: 8px 10px;
-            min-width: 36px;
-            background-color: var(--bg-color);
-        }
-
-        .refresh-btn {
-            padding: 8px 10px;
-            min-width: 36px;
-            background-color: var(--bg-color);
-            margin-left: 6px;
-        }
-
-        .autocomplete-list {
-            position: absolute;
-            left: 90px;
-            right: 0;
-            top: 100%;
-            z-index: 100;
-            background-color: #252525;
-            border: 1px solid var(--border-color);
-            border-top: none;
-            border-radius: 0 0 4px 4px;
-            max-height: 220px;
-            overflow-y: auto;
-            display: none;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
-        }
-
-        .autocomplete-list.visible {
-            display: block;
-        }
-
-        .autocomplete-item {
-            padding: 6px 12px;
-            cursor: pointer;
-            font-size: 13px;
-            font-family: monospace;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .autocomplete-item:hover, .autocomplete-item.active {
-            background-color: #3a3a3a;
-        }
-
-        .autocomplete-item small {
-            color: #888;
-            font-size: 11px;
-        }
-
-        .error-message {
-            color: var(--danger-color);
-            font-size: 0.9rem;
-            min-height: 20px;
-        }
-        
-        .empty-state {
-            text-align: center;
-            padding: 30px;
-            color: #888;
-            background-color: var(--surface-color);
-            border-radius: 6px;
-            border: 1px dashed var(--border-color);
-        }
-
-        .expand-icon {
-            font-size: 12px;
-            color: #888;
-            transition: transform 0.2s;
-            display: inline-block;
-            margin-right: 6px;
-        }
-
-        .expand-icon.expanded {
-            transform: rotate(90deg);
-        }
-
-        .session-list {
-            margin-top: 14px;
-            border-top: 1px solid var(--border-color);
-            padding-top: 12px;
-            display: none;
-            min-height: 0;
-        }
-
-        .session-list.visible {
-            display: flex;
-            flex-direction: column;
-            max-height: 45vh;
-            overflow-y: auto;
-            padding-right: 4px;
-            gap: 8px;
-        }
-
-        .session-item {
-            font-size: 0.85rem;
-            color: #aaa;
-            padding: 6px 0 6px 16px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-family: monospace;
-            gap: 8px;
-        }
-
-        .session-item + .session-item {
-            border-top: 1px solid #333;
-        }
-
-        .session-main {
-            flex-grow: 1;
-            display: flex;
-            justify-content: space-between;
-            gap: 12px;
-            min-width: 0;
-        }
-
-        .session-actions {
-            display: flex;
-            gap: 4px;
-            flex-shrink: 0;
-        }
-
-        .session-edit-form {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 6px;
-            align-items: center;
-            padding: 8px;
-            background-color: #1e1e1e;
-            border: 1px solid var(--border-color);
-            border-radius: 4px;
-            margin: 4px 0 4px 16px;
-        }
-
-        .session-edit-form input[type="datetime-local"] {
-            flex: 1 1 160px;
-            font-size: 13px;
-            padding: 6px 8px;
-        }
-
-        .session-edit-form .form-actions {
-            display: flex;
-            gap: 6px;
-            width: 100%;
-        }
-
-        .session-edit-form label {
-            font-size: 12px;
-            color: #888;
-            width: 40px;
-        }
-
-        .game-edit-form {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            padding: 12px;
-            background-color: #1e1e1e;
-            border: 1px solid var(--border-color);
-            border-radius: 6px;
-            margin-top: 8px;
-        }
-
-        .game-edit-form .input-group {
-            margin: 0;
-        }
-
-        .game-edit-form .autocomplete-list {
-            left: 90px;
-        }
-
-        .form-row {
-            display: flex;
-            gap: 8px;
-            justify-content: flex-end;
-        }
-
-        .add-session-section {
-            margin-top: 16px;
-            padding-top: 14px;
-            border-top: 1px dashed #333;
-            flex-shrink: 0;
-            max-height: 32vh;
-            overflow-y: auto;
-            padding-right: 4px;
-        }
-
-        .hint {
-            font-size: 12px;
-            color: #888;
-            font-style: italic;
-        }
-
-        .badge-exe {
-            font-family: monospace;
-            background-color: #333;
-            padding: 2px 6px;
-            border-radius: 3px;
-            font-size: 12px;
-        }
-
-        .add-game-toggle-bar {
-            display: flex;
-            justify-content: flex-end;
-        }
-
-        .hidden {
-            display: none !important;
-        }
-
-        .view {
-            display: flex;
-            flex-direction: column;
-            gap: 32px;
-            flex: 1;
-            min-height: 0;
-            overflow: hidden;
-        }
-
-        .view.hidden {
-            display: none;
-        }
-
-        .sessions-page-list {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            flex: 1;
-            min-height: 0;
-            overflow-y: auto;
-            padding-right: 6px;
-            padding-bottom: 12px;
-        }
-
-        .sessions-page-head {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            flex-shrink: 0;
-            padding-bottom: 12px;
-            border-bottom: 1px solid var(--border-color);
-        }
-
-        .sessions-page-head h2 {
-            margin: 0;
-        }
-
-        #sessions-add-form {
-            flex-shrink: 0;
-            max-height: 40vh;
-            overflow-y: auto;
-        }
-
-        #sessions-add-form.hidden {
-            display: none;
-        }
-    </style>
+    <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <div id="games-view" class="view">
-    <div class="header-controls">
-        <h1>Game Time Tracker</h1>
-        <button id="refresh-btn">↻ Refresh</button>
-    </div>
+    <!-- Visually hidden live region fallback for browsers without ariaNotify() -->
+    <p class="sr-only">Screen reader announcements</p>
+    <div id="sr-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
-    <div class="main-section">
-        <div style="display:flex; align-items:center; margin-bottom:28px; flex-shrink:0; padding-bottom:12px; gap:16px; border-bottom:1px solid var(--border-color)">
-            <h2>Tracked Games</h2>
-        </div>
-        <div id="game-list" class="game-list">
-            <div class="empty-state">Loading games...</div>
-        </div>
-        <div style="margin-top:28px; display:flex; justify-content:center; flex-shrink:0; padding-top:16px; border-top:1px solid var(--border-color)">
-            <button id="toggle-add-game-btn" class="primary" style="padding:12px 24px; font-size:15px; min-width:160px">➕ Add Game</button>
-        </div>
-    </div>
+    <!-- Reusable crisp inline SVG icon sprite -->
+    <svg class="svg-sprite" aria-hidden="true" focusable="false">
+        <defs>
+            <symbol id="ic-brand" viewBox="0 0 24 24" fill="none">
+                <path d="M9.6 5.2a6.4 6.4 0 0 1 4.8 0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <path d="M7.6 8.8h8.8c2.4 0 4.1 1.9 4.4 4.3l.4 3.3c.2 1.7-1.1 3-2.7 2.6-1-.2-1.8-.9-2.4-2l-.7-1.4H8.6l-.7 1.4c-.6 1.1-1.4 1.8-2.4 2-1.6.4-2.9-.9-2.7-2.6l.4-3.3c.3-2.4 2-4.3 4.4-4.3z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+                <path d="M8.5 11.4v3M7 12.9h3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                <circle cx="16.4" cy="11.9" r="1.15" fill="currentColor"/>
+                <circle cx="14.2" cy="13.9" r="1.05" fill="currentColor"/>
+            </symbol>
+            <symbol id="ic-plus" viewBox="0 0 20 20" fill="none">
+                <path d="M10 4.25v11.5M4.25 10h11.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </symbol>
+            <symbol id="ic-refresh" viewBox="0 0 20 20" fill="none">
+                <path d="M15.8 10a5.8 5.8 0 1 1-1.42-3.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                <path d="M15.8 3.8v3.1h-3.1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            </symbol>
+            <symbol id="ic-folder" viewBox="0 0 20 20" fill="none">
+                <path d="M2.75 5.5A1.75 1.75 0 0 1 4.5 3.75h3.1c.5 0 .97.22 1.3.6l.85 1c.33.38.8.6 1.3.6h4.45a1.75 1.75 0 0 1 1.75 1.75v6.8a1.75 1.75 0 0 1-1.75 1.75h-11a1.75 1.75 0 0 1-1.75-1.75v-9z" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
+            </symbol>
+            <symbol id="ic-sun" viewBox="0 0 20 20" fill="none">
+                <circle cx="10" cy="10" r="3.4" stroke="currentColor" stroke-width="1.7"/>
+                <path d="M10 2.5v1.6M10 15.9v1.6M2.5 10h1.6M15.9 10h1.6M4.7 4.7l1.15 1.15M14.15 14.15l1.15 1.15M15.3 4.7l-1.15 1.15M5.85 14.15L4.7 15.3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+            </symbol>
+            <symbol id="ic-moon" viewBox="0 0 20 20" fill="none">
+                <path d="M16.25 11.7A6.5 6.5 0 0 1 8.3 3.75a6.5 6.5 0 1 0 7.95 7.95z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+            </symbol>
+            <symbol id="ic-search" viewBox="0 0 20 20" fill="none">
+                <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.7"/>
+                <path d="M13.2 13.2l3.55 3.55" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+            </symbol>
+            <symbol id="ic-close" viewBox="0 0 20 20" fill="none">
+                <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+            </symbol>
+            <symbol id="ic-edit" viewBox="0 0 20 20" fill="none">
+                <path d="M13.7 3.6a1.85 1.85 0 0 1 2.62 2.62L7.35 15.2l-3.6.95.95-3.6 9-8.95z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            </symbol>
+            <symbol id="ic-trash" viewBox="0 0 20 20" fill="none">
+                <path d="M3.75 5.75h12.5M7.75 5.75V4.2a1 1 0 0 1 1-1h2.5a1 1 0 0 1 1 1v1.55M5.5 5.75l.7 9.65a1.5 1.5 0 0 0 1.5 1.35h4.6a1.5 1.5 0 0 0 1.5-1.35l.7-9.65" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </symbol>
+            <symbol id="ic-chevron-right" viewBox="0 0 20 20" fill="none">
+                <path d="M7.5 4.75L12.75 10 7.5 15.25" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+            </symbol>
+            <symbol id="ic-chevron-down" viewBox="0 0 20 20" fill="none">
+                <path d="M5.25 7.75L10 12.5l4.75-4.75" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+            </symbol>
+            <symbol id="ic-arrow-left" viewBox="0 0 20 20" fill="none">
+                <path d="M15.5 10H4.75M9.5 5.25L4.75 10l4.75 4.75" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+            </symbol>
+            <symbol id="ic-copy" viewBox="0 0 20 20" fill="none">
+                <rect x="7" y="7" width="9.25" height="9.25" rx="1.75" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M4.75 12.75H4.5A1.75 1.75 0 0 1 2.75 11V4.5A1.75 1.75 0 0 1 4.5 2.75H11A1.75 1.75 0 0 1 12.75 4.5v.25" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </symbol>
+            <symbol id="ic-clock" viewBox="0 0 20 20" fill="none">
+                <circle cx="10" cy="10" r="7.25" stroke="currentColor" stroke-width="1.65"/>
+                <path d="M10 6.25V10l2.75 1.75" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+            </symbol>
+            <symbol id="ic-settings" viewBox="0 0 20 20" fill="none">
+                <circle cx="10" cy="10" r="2.6" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M10 2.75v1.6M10 15.65v1.6M2.75 10h1.6M15.65 10h1.6M4.88 4.88l1.13 1.13M13.99 13.99l1.13 1.13M15.12 4.88l-1.13 1.13M6.01 13.99l-1.13 1.13" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/>
+            </symbol>
+            <symbol id="ic-bell" viewBox="0 0 20 20" fill="none">
+                <path d="M15.2 13.25H4.8c.95-1.1 1.45-2.3 1.45-4.35a3.75 3.75 0 1 1 7.5 0c0 2.05.5 3.25 1.45 4.35z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+                <path d="M8.35 15.75a1.85 1.85 0 0 0 3.3 0" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </symbol>
+        </defs>
+    </svg>
 
-    <div id="add-game-section" class="add-game-section hidden">
-        <div class="add-game-header">
-            <h2>Add Game</h2>
-            <button id="close-add-game-btn" class="small" title="Close">✕ Close</button>
-        </div>
-        <div class="input-group">
-            <label for="game-name">Name:</label>
-            <input type="text" id="game-name" placeholder="E.g., Minecraft">
-        </div>
-        <div class="input-group" style="position: relative;">
-            <label for="game-exec">Executable:</label>
-            <div class="autocomplete-container">
-                <input type="text" id="game-exec" placeholder="E.g., javaw.exe" autocomplete="off">
-                <button id="exec-dropdown-btn" type="button" class="dropdown-btn" title="Show running applications (ordered by last started)">▼</button>
+    <div class="app-shell">
+        <!-- Compact Single-Line Desktop Header -->
+        <header class="app-header">
+            <div class="brand-cluster">
+                <button type="button" id="brand-home-btn" class="brand-home" title="Return to game library">
+                    <span class="brand-mark" aria-hidden="true">
+                        <svg width="20" height="20"><use href="#ic-brand"/></svg>
+                    </span>
+                    <span class="brand-name">Game Time Tracker</span>
+                </button>
+                <span id="header-live-status" class="header-live-status hidden" aria-live="polite">
+                    <span class="live-dot" aria-hidden="true"></span>
+                    <span id="header-live-text"></span>
+                </span>
             </div>
-            <button id="refresh-exe-btn" type="button" class="refresh-btn" title="Refresh list">↻</button>
-            <div id="exec-autocomplete-list" class="autocomplete-list"></div>
-        </div>
-        <div class="hint">Dropdown shows non-system applications only, ordered by last started — type to filter, click ▼ to see all, ↻ to refresh.</div>
-        <div id="error-msg" class="error-message"></div>
-        <div class="form-row">
-            <button id="add-btn" class="primary">➕ Add Game</button>
-            <button id="cancel-add-game-btn" class="small">Cancel</button>
-        </div>
-    </div>
-    </div>
 
-    <div id="sessions-view" class="view hidden">
-        <div class="sessions-page-head">
-            <button id="back-btn" class="small" title="Back to game list">← Back</button>
-            <h2 id="sessions-title">Sessions</h2>
-        </div>
-        <div id="sessions-meta" class="game-details" style="flex-shrink:0"></div>
-        <div id="sessions-page-actions" style="display:flex; gap:8px; flex-shrink:0">
-            <button id="toggle-add-session-btn" class="small">+ Add Session</button>
-            <button id="delete-orphaned-page-btn" class="small danger hidden">🗑 Delete All</button>
-        </div>
-        <div id="sessions-add-form" class="hidden">
-            <div class="session-edit-form" style="margin:0; flex-direction:column; align-items:stretch">
-                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap">
-                    <label style="width:auto">Duration:</label>
-                    <input type="number" class="add-hours" placeholder="Hours" min="0" style="width:70px; flex:0 0 70px">
-                    <span>h</span>
-                    <input type="number" class="add-minutes" placeholder="Mins" min="0" max="59" style="width:70px; flex:0 0 70px">
-                    <span>m</span>
-                    <span class="hint" style="margin-left:8px">→ auto-fills start from end</span>
-                </div>
-                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; width:100%">
-                    <label>Start:</label><input type="datetime-local" step="1" class="add-start" style="flex:1 1 200px">
-                    <label>End:</label><input type="datetime-local" step="1" class="add-end" style="flex:1 1 200px">
-                </div>
-                <div class="hint">End defaults to now; edit start/end directly if needed. Changing hours/mins recalculates start from end.</div>
-                <div class="form-actions">
-                    <button id="confirm-add-session-btn" class="primary small">Add</button>
-                    <button id="cancel-add-session-btn" class="small">Cancel</button>
-                </div>
+            <div class="header-actions">
+                <button type="button" id="open-data-btn" class="btn-icon" title="Open data folder" aria-label="Open data folder">
+                    <svg width="17" height="17"><use href="#ic-folder"/></svg>
+                </button>
+                <button type="button" id="settings-btn" class="btn-icon" title="Notification settings" aria-label="Notification settings">
+                    <svg width="17" height="17"><use href="#ic-bell"/></svg>
+                </button>
+                <button type="button" id="theme-toggle-btn" class="btn-icon" title="Switch to light theme" aria-label="Switch color theme">
+                    <svg id="theme-icon-svg" width="17" height="17"><use href="#ic-sun"/></svg>
+                </button>
+                <button type="button" id="refresh-btn" class="btn-icon" title="Refresh data (R)" aria-label="Refresh data">
+                    <svg width="17" height="17"><use href="#ic-refresh"/></svg>
+                </button>
+                <button type="button" id="header-primary-btn" class="btn-primary">
+                    <svg width="15" height="15" aria-hidden="true"><use href="#ic-plus"/></svg>
+                    <span id="header-primary-label">Add game</span>
+                </button>
             </div>
-        </div>
-        <div id="sessions-list" class="sessions-page-list"></div>
-    </div>
+        </header>
 
-    <script type="module">
-        const invoke = window.__TAURI__?.core?.invoke ?? (async () => { throw new Error('Tauri API not available (running outside Tauri)'); });
-
-        let runningProcesses = [];
-        let editingGameId = null;
-        let editingSessionKey = null;
-        // Sessions live on a dedicated page now (no inline expand).
-        // view = { name: 'games' } | { name: 'sessions', gameId, orphaned }
-        let view = { name: 'games' };
-        let lastGames = [];
-        let lastSessionsMap = {};
-        let lastState = { active_sessions: {} };
-        let lastOrphaned = {};
-        let sessionsAddOpen = false;
-        
-        const gameListEl = document.getElementById('game-list');
-        const refreshBtn = document.getElementById('refresh-btn');
-        const addBtn = document.getElementById('add-btn');
-        const nameInput = document.getElementById('game-name');
-        const execInput = document.getElementById('game-exec');
-        const execDropdownBtn = document.getElementById('exec-dropdown-btn');
-        const execAutocompleteList = document.getElementById('exec-autocomplete-list');
-        const refreshExeBtn = document.getElementById('refresh-exe-btn');
-        const errorMsg = document.getElementById('error-msg');
-        const addGameSection = document.getElementById('add-game-section');
-        const toggleAddGameBtn = document.getElementById('toggle-add-game-btn');
-        const closeAddGameBtn = document.getElementById('close-add-game-btn');
-        const cancelAddGameBtn = document.getElementById('cancel-add-game-btn');
-        const gamesView = document.getElementById('games-view');
-        const sessionsView = document.getElementById('sessions-view');
-        const sessionsTitle = document.getElementById('sessions-title');
-        const sessionsMeta = document.getElementById('sessions-meta');
-        const sessionsListEl = document.getElementById('sessions-list');
-        const sessionsAddForm = document.getElementById('sessions-add-form');
-        const toggleAddSessionBtn = document.getElementById('toggle-add-session-btn');
-        const confirmAddSessionBtn = document.getElementById('confirm-add-session-btn');
-        const cancelAddSessionBtn = document.getElementById('cancel-add-session-btn');
-        const deleteOrphanedPageBtn = document.getElementById('delete-orphaned-page-btn');
-        const backBtn = document.getElementById('back-btn');
-
-        // Remember last window size (Tauri LogicalSize) via localStorage + Tauri window API
-        (async () => {
-            try {
-                const saved = localStorage.getItem('gtt-window-size');
-                if (saved && window.__TAURI__?.window) {
-                    const { width, height } = JSON.parse(saved);
-                    if (width && height) {
-                        const win = window.__TAURI__.window.getCurrentWindow();
-                        try {
-                            const LogicalSize = window.__TAURI__.window.LogicalSize || window.__TAURI__.dpi?.LogicalSize;
-                            if (LogicalSize) {
-                                await win.setSize(new LogicalSize(width, height));
-                            } else {
-                                await win.setSize({ width, height });
-                            }
-                        } catch {
-                            try { await win.setSize({ width, height }); } catch {}
-                        }
-                    }
-                }
-            } catch {}
-            try {
-                if (window.__TAURI__?.window) {
-                    const win = window.__TAURI__.window.getCurrentWindow();
-                    let t;
-                    win.onResized(({ payload }) => {
-                        clearTimeout(t);
-                        t = setTimeout(async () => {
-                            try {
-                                const factor = await win.scaleFactor();
-                                const logicalWidth = Math.round(payload.width / factor);
-                                const logicalHeight = Math.round(payload.height / factor);
-                                localStorage.setItem('gtt-window-size', JSON.stringify({ width: logicalWidth, height: logicalHeight }));
-                            } catch {}
-                        }, 400);
-                    });
-                } else {
-                    let t2;
-                    window.addEventListener('resize', () => {
-                        clearTimeout(t2);
-                        t2 = setTimeout(() => {
-                            localStorage.setItem('gtt-window-size', JSON.stringify({ width: window.innerWidth, height: window.innerHeight }));
-                        }, 400);
-                    });
-                }
-            } catch {}
-        })();
-
-        // Auto-grow the window so the full content is visible without manual
-        // resizing. Only grows (never shrinks) and is capped at ~90% of the
-        // available screen. Skipped while editing to avoid moving the window
-        // under the user.
-        let fitPending = false;
-        async function fitWindowToContent() {
-            if (fitPending) return;
-            if (typeof isEditing === 'function' && isEditing()) return;
-            fitPending = true;
-            try {
-                await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-                const onSessions = view.name === 'sessions' && !sessionsView.classList.contains('hidden');
-                const list = onSessions ? sessionsListEl : document.getElementById('game-list');
-                if (!list) return;
-                const extraY = Math.max(0, list.scrollHeight - list.clientHeight);
-                const extraX = Math.max(0, document.body.scrollWidth - document.body.clientWidth);
-                if (extraY < 24 && extraX < 24) return;
-                const availW = (window.screen && window.screen.availWidth) || 1280;
-                const availH = (window.screen && window.screen.availHeight) || 900;
-                const maxW = Math.floor(availW * 0.9);
-                const maxH = Math.floor(availH * 0.9);
-                const newW = Math.min(Math.ceil(window.innerWidth + extraX + 20), maxW);
-                const newH = Math.min(Math.ceil(window.innerHeight + extraY + 20), maxH);
-                if (newW <= window.innerWidth + 2 && newH <= window.innerHeight + 2) return;
-                if (window.__TAURI__?.window) {
-                    try {
-                        const win = window.__TAURI__.window.getCurrentWindow();
-                        const LogicalSize = window.__TAURI__.window.LogicalSize || window.__TAURI__.dpi?.LogicalSize;
-                        if (LogicalSize) {
-                            await win.setSize(new LogicalSize(newW, newH));
-                        } else {
-                            await win.setSize({ width: newW, height: newH });
-                        }
-                        return;
-                    } catch {}
-                }
-                try { window.resizeTo(newW, newH); } catch {}
-            } finally {
-                fitPending = false;
-            }
-        }
-
-        function formatDuration(totalSecs) {
-            const hours = Math.floor(totalSecs / 3600);
-            const minutes = Math.floor((totalSecs % 3600) / 60);
-            const seconds = totalSecs % 60;
-            return `${hours}h ${minutes}m ${seconds}s`;
-        }
-
-        function toLocalDatetimeValue(isoString) {
-            if (!isoString) return '';
-            const d = new Date(isoString);
-            if (isNaN(d.getTime())) return '';
-            const pad = (n) => String(n).padStart(2, '0');
-            return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-        }
-
-        function fromLocalDatetimeValue(localVal) {
-            if (!localVal) return null;
-            const d = new Date(localVal);
-            if (isNaN(d.getTime())) return null;
-            return d.toISOString();
-        }
-
-        function recalcAddSessionStart() {
-            const form = sessionsAddForm;
-            if (!form) return;
-            const h = parseInt(form.querySelector('.add-hours')?.value || '0', 10) || 0;
-            const m = parseInt(form.querySelector('.add-minutes')?.value || '0', 10) || 0;
-            if (h === 0 && m === 0) return;
-            const endVal = form.querySelector('.add-end')?.value;
-            let endDate = endVal ? new Date(endVal) : new Date();
-            if (isNaN(endDate.getTime())) endDate = new Date();
-            const startDate = new Date(endDate.getTime() - (h * 3600 + m * 60) * 1000);
-            const startInput = form.querySelector('.add-start');
-            if (startInput) startInput.value = toLocalDatetimeValue(startDate.toISOString());
-        }
-
-        function openAddGame() {
-            addGameSection.classList.remove('hidden');
-            toggleAddGameBtn.style.display = 'none';
-            nameInput.focus();
-            // Refresh list when opening so dropdown is fresh
-            loadRunningProcesses();
-            fitWindowToContent();
-        }
-
-        function closeAddGame() {
-            addGameSection.classList.add('hidden');
-            toggleAddGameBtn.style.display = '';
-            errorMsg.textContent = '';
-            hideAutocomplete(execAutocompleteList);
-        }
-
-        async function loadGames() {
-            try {
-                const data = await invoke('get_ui_data');
-                const orphaned = await invoke('get_orphaned_sessions');
-                lastGames = data.games || [];
-                lastSessionsMap = data.sessions || {};
-                lastState = data.state || { active_sessions: {} };
-                lastOrphaned = orphaned || {};
-                if (view.name === 'sessions') {
-                    renderSessionsPage();
-                } else {
-                    renderGames(lastGames, lastSessionsMap, lastState, lastOrphaned);
-                }
-            } catch (e) {
-                console.error('Failed to load games:', e);
-                if (view.name === 'sessions') {
-                    sessionsListEl.innerHTML = `<div class="empty-state" style="color: var(--danger-color)">Failed to load data: ${escapeHtml(String(e))}</div>`;
-                } else {
-                    gameListEl.innerHTML = `<div class="empty-state" style="color: var(--danger-color)">Failed to load data: ${escapeHtml(String(e))}</div>`;
-                }
-            }
-        }
-
-        function showView(name) {
-            if (name === 'sessions') {
-                gamesView.classList.add('hidden');
-                sessionsView.classList.remove('hidden');
-            } else {
-                sessionsView.classList.add('hidden');
-                gamesView.classList.remove('hidden');
-            }
-        }
-
-        function openSessions(gameId, orphaned) {
-            editingSessionKey = null;
-            sessionsAddOpen = false;
-            sessionsAddForm.classList.add('hidden');
-            view = { name: 'sessions', gameId, orphaned: !!orphaned };
-            showView('sessions');
-            renderSessionsPage();
-            fitWindowToContent();
-        }
-
-        function goBackToGames() {
-            view = { name: 'games' };
-            editingSessionKey = null;
-            sessionsAddOpen = false;
-            sessionsAddForm.classList.add('hidden');
-            showView('games');
-            renderGames(lastGames, lastSessionsMap, lastState, lastOrphaned);
-        }
-
-        function gameTotals(game, gameSessions, nowSecs) {
-            let totalSecs = 0;
-            for (const s of gameSessions) totalSecs += s.duration_secs;
-            const activeSession = (lastState.active_sessions || {})[game.id];
-            if (activeSession) {
-                const startTime = new Date(activeSession.start).getTime() / 1000;
-                totalSecs += Math.floor(Math.max(0, nowSecs - startTime));
-            }
-            return { totalSecs, isRunning: !!activeSession };
-        }
-
-        function renderSessionsPage() {
-            const { gameId, orphaned } = view;
-            const now = Math.floor(Date.now() / 1000);
-            if (orphaned) {
-                const gameSessions = lastOrphaned[gameId];
-                if (!gameSessions) { goBackToGames(); return; }
-                let totalSecs = 0;
-                for (const s of gameSessions) totalSecs += s.duration_secs;
-                sessionsTitle.textContent = gameId;
-                sessionsMeta.innerHTML = `<span>${gameSessions.length} session(s), ${formatDuration(totalSecs)} total — removed game</span>`;
-                toggleAddSessionBtn.style.display = 'none';
-                deleteOrphanedPageBtn.classList.remove('hidden');
-                sessionsAddForm.classList.add('hidden');
-                sessionsAddOpen = false;
-                sessionsListEl.innerHTML = gameSessions.map((s) => {
-                    const startStr = new Date(s.start).toLocaleString();
-                    const endStr = s.end ? new Date(s.end).toLocaleString() : '—';
-                    return `
-                        <div class="session-item">
-                            <div class="session-main">
-                                <span>${escapeHtml(startStr)} → ${escapeHtml(endStr)}</span>
-                                <span>${formatDuration(s.duration_secs)}</span>
-                            </div>
+        <!-- Library View -->
+        <main id="games-view" class="view-pane">
+            <!-- Overview Ledger Strip -->
+            <section id="overview-strip" class="overview-strip hidden" aria-label="Playtime summary">
+                <div class="overview-metrics">
+                    <div class="overview-primary-metric">
+                        <span class="metric-label">Total playtime</span>
+                        <span id="overview-total-time" class="metric-hero tabular-nums">0h 0m 0s</span>
+                    </div>
+                    <div class="overview-divider" aria-hidden="true"></div>
+                    <div class="overview-secondary-metrics">
+                        <div class="metric-item">
+                            <span class="metric-label">Today</span>
+                            <span id="overview-today-time" class="metric-value tabular-nums">0m</span>
                         </div>
-                    `;
-                }).join('');
-                attachSessionsEvents();
-                fitWindowToContent();
-                return;
-            }
-            const game = lastGames.find((g) => g.id === gameId);
-            if (!game) { goBackToGames(); return; }
-            const gameSessions = lastSessionsMap[game.id] || [];
-            const { totalSecs, isRunning } = gameTotals(game, gameSessions, now);
-            sessionsTitle.textContent = `${game.name} — Sessions`;
-            sessionsMeta.innerHTML = `<span class="game-stat">Exec: <span class="badge-exe">${escapeHtml(game.executable)}</span> ${isRunning ? '<span style="color:var(--primary-color)">● tracking</span>' : '<span style="color:#888">○ idle</span>'}</span><span>Total Play Time: <strong>${formatDuration(totalSecs)}</strong> (${gameSessions.length} session(s))${isRunning ? ' + running' : ''}</span>`;
-            toggleAddSessionBtn.style.display = '';
-            deleteOrphanedPageBtn.classList.add('hidden');
-            if (!sessionsAddOpen) sessionsAddForm.classList.add('hidden');
-            else sessionsAddForm.classList.remove('hidden');
-            sessionsListEl.innerHTML = gameSessions.length ? gameSessions.map((s, idx) => {
-                const startStr = new Date(s.start).toLocaleString();
-                const endStr = s.end ? new Date(s.end).toLocaleString() : '— (ongoing)';
-                const key = `${game.id}-${idx}`;
-                if (editingSessionKey === key) {
-                    return `
-                        <div class="session-edit-form" data-game-id="${escapeHtml(game.id)}" data-index="${idx}" style="margin-left:0">
-                            <label>Start:</label><input type="datetime-local" step="1" class="edit-start" value="${escapeHtml(toLocalDatetimeValue(s.start))}">
-                            <label>End:</label><input type="datetime-local" step="1" class="edit-end" value="${escapeHtml(toLocalDatetimeValue(s.end))}">
-                            <div class="form-actions">
-                                <button class="primary small save-session-btn" data-game-id="${escapeHtml(game.id)}" data-index="${idx}">Save</button>
-                                <button class="small cancel-session-btn" data-key="${escapeHtml(key)}">Cancel</button>
-                            </div>
+                        <div class="metric-item">
+                            <span class="metric-label">Library</span>
+                            <span id="overview-games-count" class="metric-value tabular-nums">0 games</span>
                         </div>
-                    `;
-                }
-                return `
-                    <div class="session-item" data-game-id="${escapeHtml(game.id)}" data-index="${idx}" style="padding-left:0">
-                        <div class="session-main">
-                            <span>${escapeHtml(startStr)} → ${escapeHtml(endStr)}</span>
-                            <span>${formatDuration(s.duration_secs)}</span>
+                        <div class="metric-item">
+                            <span class="metric-label">Sessions</span>
+                            <span id="overview-sessions-count" class="metric-value tabular-nums">0 logged</span>
                         </div>
-                        <div class="session-actions">
-                            <button class="small icon-btn edit-session-btn" data-game-id="${escapeHtml(game.id)}" data-index="${idx}" title="Edit session">✎</button>
-                            <button class="small danger icon-btn delete-session-btn" data-game-id="${escapeHtml(game.id)}" data-index="${idx}" title="Delete session">🗑</button>
+                        <div class="metric-item">
+                            <span class="metric-label">Average</span>
+                            <span id="overview-avg-session" class="metric-value tabular-nums">0m</span>
                         </div>
                     </div>
-                `;
-            }).join('') : '<div class="hint" style="padding:12px 0">No sessions yet — add one below</div>';
-            attachSessionsEvents();
-            fitWindowToContent();
-        }
+                </div>
+                <div class="overview-activity" aria-label="Last 14 days activity">
+                    <div class="activity-header">
+                        <span id="overview-14d-label" class="metric-label">Last 14 days</span>
+                        <span id="overview-14d-total" class="activity-total tabular-nums">0h 0m</span>
+                    </div>
+                    <div id="activity-sparkbar" class="activity-sparkbar" role="img" aria-label="Daily playtime bars for the last 14 days"></div>
+                </div>
+            </section>
 
-        function attachSessionsEvents() {
-            sessionsListEl.querySelectorAll('.edit-session-btn').forEach(btn => {
-                btn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    const gameId = e.currentTarget.getAttribute('data-game-id');
-                    const idx = e.currentTarget.getAttribute('data-index');
-                    editingSessionKey = `${gameId}-${idx}`;
-                    renderSessionsPage();
-                });
-            });
-            sessionsListEl.querySelectorAll('.cancel-session-btn').forEach(btn => {
-                btn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    editingSessionKey = null;
-                    renderSessionsPage();
-                });
-            });
-            sessionsListEl.querySelectorAll('.save-session-btn').forEach(btn => {
-                btn.addEventListener('click', async (e) => {
-                    e.stopPropagation();
-                    const gameId = e.currentTarget.getAttribute('data-game-id');
-                    const index = parseInt(e.currentTarget.getAttribute('data-index'), 10);
-                    const form = sessionsListEl.querySelector(`.session-edit-form[data-game-id="${gameId}"][data-index="${index}"]`);
-                    if (!form) { alert('Edit form not found — please try again'); return; }
-                    const startIso = fromLocalDatetimeValue(form.querySelector('.edit-start')?.value ?? '');
-                    const endLocal = form.querySelector('.edit-end')?.value ?? '';
-                    const endIso = endLocal ? fromLocalDatetimeValue(endLocal) : null;
-                    if (!startIso) { alert('Start time is required and must be valid'); return; }
-                    try {
-                        await invoke('update_session', { gameId, index, start: startIso, end: endIso });
-                        editingSessionKey = null;
-                        loadGames();
-                    } catch (err) {
-                        alert(`Failed to update session: ${err}`);
-                    }
-                });
-            });
-            sessionsListEl.querySelectorAll('.delete-session-btn').forEach(btn => {
-                btn.addEventListener('click', async (e) => {
-                    e.stopPropagation();
-                    const gameId = e.currentTarget.getAttribute('data-game-id');
-                    const index = parseInt(e.currentTarget.getAttribute('data-index'), 10);
-                    if (!confirm('Delete this session? This cannot be undone.')) return;
-                    try {
-                        await invoke('delete_session', { gameId, index });
-                        loadGames();
-                    } catch (err) {
-                        alert(`Failed to delete: ${err}`);
-                    }
-                });
-            });
-        }
+            <!-- Search & Sort Controls -->
+            <div id="library-toolbar" class="library-toolbar hidden">
+                <div class="search-field">
+                    <svg class="search-icon" width="15" height="15" aria-hidden="true"><use href="#ic-search"/></svg>
+                    <input type="text" id="game-search-input" class="search-input" placeholder="Filter games or executables..." autocomplete="off" aria-label="Filter games or executables">
+                    <kbd id="search-shortcut-hint" class="kbd-hint" aria-hidden="true">/</kbd>
+                    <button type="button" id="search-clear-btn" class="search-clear-btn hidden" title="Clear filter" aria-label="Clear filter">
+                        <svg width="14" height="14"><use href="#ic-close"/></svg>
+                    </button>
+                </div>
+                <div class="sort-control">
+                    <span id="game-sort-label" class="sort-label">Sort</span>
+                    <div id="game-sort-group" class="segmented" role="radiogroup" aria-labelledby="game-sort-label">
+                        <label class="segmented-option">
+                            <input type="radio" name="game-sort" value="playtime" checked>
+                            <span>Playtime</span>
+                        </label>
+                        <label class="segmented-option">
+                            <input type="radio" name="game-sort" value="recent">
+                            <span>Recent</span>
+                        </label>
+                        <label class="segmented-option">
+                            <input type="radio" name="game-sort" value="name">
+                            <span>A–Z</span>
+                        </label>
+                        <label class="segmented-option">
+                            <input type="radio" name="game-sort" value="status">
+                            <span>Running</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
 
-        function openSessionsAddForm() {
-            sessionsAddOpen = true;
-            sessionsAddForm.classList.remove('hidden');
-            const nowLocal = toLocalDatetimeValue(new Date().toISOString());
-            const endInput = sessionsAddForm.querySelector('.add-end');
-            const startInput = sessionsAddForm.querySelector('.add-start');
-            const hInput = sessionsAddForm.querySelector('.add-hours');
-            const mInput = sessionsAddForm.querySelector('.add-minutes');
-            if (endInput && !endInput.value) endInput.value = nowLocal;
-            if (hInput) hInput.value = '';
-            if (mInput) mInput.value = '';
-            if (startInput) startInput.value = '';
-            if (!sessionsAddForm.dataset.recalcBound) {
-                const recalc = () => recalcAddSessionStart();
-                hInput?.addEventListener('input', recalc);
-                mInput?.addEventListener('input', recalc);
-                endInput?.addEventListener('input', () => {
-                    const h = parseInt(hInput?.value || '0', 10) || 0;
-                    const m = parseInt(mInput?.value || '0', 10) || 0;
-                    if (h || m) recalcAddSessionStart();
-                });
-                sessionsAddForm.dataset.recalcBound = '1';
-            }
-            fitWindowToContent();
-        }
+            <!-- Scrollable Games Ledger -->
+            <div id="games-scroll" class="scroll-region">
+                <div id="game-list" class="games-ledger" aria-live="polite">
+                    <div class="empty-panel">
+                        <p class="empty-title">Loading your game library...</p>
+                    </div>
+                </div>
+            </div>
+        </main>
 
-        async function confirmSessionsAdd() {
-            const gameId = view.gameId;
-            const startIso = fromLocalDatetimeValue(sessionsAddForm.querySelector('.add-start')?.value ?? '');
-            const endLocal = sessionsAddForm.querySelector('.add-end')?.value ?? '';
-            const endIso = endLocal ? fromLocalDatetimeValue(endLocal) : null;
-            if (!startIso) { alert('Start time is required'); return; }
-            try {
-                await invoke('add_session', { gameId, start: startIso, end: endIso });
-                sessionsAddForm.querySelector('.add-start').value = '';
-                sessionsAddForm.querySelector('.add-end').value = '';
-                sessionsAddForm.querySelector('.add-hours').value = '';
-                sessionsAddForm.querySelector('.add-minutes').value = '';
-                sessionsAddOpen = false;
-                sessionsAddForm.classList.add('hidden');
-                loadGames();
-            } catch (err) {
-                alert(`Failed to add session: ${escapeHtml(String(err))}`);
-            }
-        }
+        <!-- Dedicated Sessions Detail View -->
+        <main id="sessions-view" class="view-pane hidden">
+            <div class="detail-top-bar">
+                <button type="button" id="back-btn" class="btn-ghost back-btn" title="Back to library (Esc)">
+                    <svg width="16" height="16" aria-hidden="true"><use href="#ic-arrow-left"/></svg>
+                    <span>Library</span>
+                </button>
+                <div class="detail-top-actions">
+                    <button type="button" id="detail-edit-game-btn" class="btn-secondary">
+                        <svg width="15" height="15" aria-hidden="true"><use href="#ic-edit"/></svg>
+                        <span>Edit game</span>
+                    </button>
+                    <button type="button" id="delete-orphaned-page-btn" class="btn-danger hidden">
+                        <svg width="15" height="15" aria-hidden="true"><use href="#ic-trash"/></svg>
+                        <span>Delete all sessions</span>
+                    </button>
+                </div>
+            </div>
 
-        async function loadRunningProcesses() {
-            try {
-                const list = await invoke('get_running_processes');
-                runningProcesses = Array.isArray(list) ? list : [];
-                updateAllAutocompletes();
-            } catch (e) {
-                console.error('Failed to load running processes', e);
-            }
-        }
-
-        function updateAllAutocompletes() {
-            if (execAutocompleteList.classList.contains('visible')) {
-                showAutocomplete(execInput, execAutocompleteList);
-            }
-            document.querySelectorAll('.game-edit-form .edit-exec').forEach(inp => {
-                const list = inp.closest('.input-group').querySelector('.autocomplete-list');
-                if (list && list.classList.contains('visible')) {
-                    showAutocomplete(inp, list);
-                }
-            });
-        }
-
-        function showAutocomplete(inputEl, listEl) {
-            const query = (inputEl.value || '').toLowerCase();
-            // Preserve original order (already ordered by last started, most recent first)
-            let candidates = runningProcesses;
-            // Build index map for stable ordering by last started
-            const orderMap = new Map();
-            runningProcesses.forEach((name, idx) => {
-                const lower = name.toLowerCase();
-                if (!orderMap.has(lower)) orderMap.set(lower, idx);
-            });
-            if (query) {
-                candidates = candidates.filter(p => p.toLowerCase().includes(query));
-                candidates.sort((a,b) => {
-                    const al = a.toLowerCase(), bl = b.toLowerCase();
-                    const aStarts = al.startsWith(query) ? 0 : 1;
-                    const bStarts = bl.startsWith(query) ? 0 : 1;
-                    if (aStarts !== bStarts) return aStarts - bStarts;
-                    // Secondary: last started order (lower index = more recent)
-                    const aIdx = orderMap.get(al) ?? 9999;
-                    const bIdx = orderMap.get(bl) ?? 9999;
-                    return aIdx - bIdx;
-                });
-            }
-            const limited = candidates.slice(0, 80);
-            if (limited.length === 0) {
-                listEl.innerHTML = '<div class="autocomplete-item" style="color:#888; cursor:default">No matches — dropdown shows non-system applications only</div>';
-            } else {
-                listEl.innerHTML = limited.map(p => `<div class="autocomplete-item" data-value="${escapeHtml(p)}"><span>${escapeHtml(p)}</span><small>running</small></div>`).join('');
-                listEl.querySelectorAll('.autocomplete-item[data-value]').forEach(item => {
-                    item.addEventListener('mousedown', (e) => {
-                        e.preventDefault();
-                        inputEl.value = item.getAttribute('data-value');
-                        hideAutocomplete(listEl);
-                        inputEl.focus();
-                    });
-                });
-            }
-            listEl.classList.add('visible');
-        }
-
-        function hideAutocomplete(listEl) {
-            if (listEl) listEl.classList.remove('visible');
-        }
-
-        function setupAutocomplete(inputEl, listEl, dropdownBtn) {
-            if (inputEl.dataset.autocompleteBound) return;
-            inputEl.dataset.autocompleteBound = '1';
-            inputEl.addEventListener('focus', () => showAutocomplete(inputEl, listEl));
-            inputEl.addEventListener('input', () => showAutocomplete(inputEl, listEl));
-            inputEl.addEventListener('blur', () => setTimeout(() => hideAutocomplete(listEl), 150));
-            if (dropdownBtn) {
-                if (!dropdownBtn.dataset.bound) {
-                    dropdownBtn.dataset.bound = '1';
-                    dropdownBtn.addEventListener('click', (e) => {
-                        e.preventDefault();
-                        if (listEl.classList.contains('visible')) {
-                            hideAutocomplete(listEl);
-                        } else {
-                            inputEl.focus();
-                            showAutocomplete(inputEl, listEl);
-                        }
-                    });
-                    dropdownBtn.addEventListener('mousedown', (e) => e.preventDefault());
-                }
-            }
-        }
-
-        function renderGames(games, sessionsMap, state, orphanedMap) {
-            const orphanedEntries = Object.entries(orphanedMap || {}).sort((a, b) => a[0].localeCompare(b[0]));
-
-            if ((!games || games.length === 0) && orphanedEntries.length === 0) {
-                gameListEl.innerHTML = '<div class="empty-state">No games tracked yet. Click “Add Game” to start.</div>';
-                attachGameEvents();
-                fitWindowToContent();
-                return;
-            }
-
-            const now = Math.floor(Date.now() / 1000);
-
-            let html = '';
-
-            if (games && games.length > 0) {
-                html += games.map((game) => {
-                    let totalSecs = 0;
-                    const gameSessions = sessionsMap[game.id] || [];
-                    for (const session of gameSessions) {
-                        totalSecs += session.duration_secs;
-                    }
-                    const activeSession = state.active_sessions[game.id];
-                    const isRunning = !!activeSession;
-
-                    if (activeSession) {
-                        const startTime = new Date(activeSession.start).getTime() / 1000;
-                        const elapsed = Math.floor(Math.max(0, now - startTime));
-                        totalSecs += elapsed;
-                    }
-
-                    const isEditingThis = editingGameId === game.id;
-                    const gameIdAttr = escapeHtml(game.id);
-
-                    if (isEditingThis) {
-                        const avgSecs = gameSessions.length ? Math.round(totalSecs / gameSessions.length) : 0;
-                        let lastPlayedStr = 'never';
-                        if (gameSessions.length) {
-                            const last = gameSessions.reduce((a,b) => new Date(a.end || a.start) > new Date(b.end || b.start) ? a : b);
-                            lastPlayedStr = new Date(last.end || last.start).toLocaleString();
-                        } else if (isRunning) {
-                            lastPlayedStr = 'now (running)';
-                        }
-                        return `
-                            <div class="game-item">
-                                <div class="game-edit-form" data-game-id="${gameIdAttr}">
-                                    <div class="input-group">
-                                        <label>Name:</label>
-                                        <input type="text" class="edit-name" value="${escapeHtml(game.name)}" placeholder="Game name">
-                                    </div>
-                                    <div class="input-group" style="position: relative;">
-                                        <label>Executable:</label>
-                                        <div class="autocomplete-container">
-                                            <input type="text" class="edit-exec" value="${escapeHtml(game.executable)}" placeholder="E.g., game.exe" autocomplete="off">
-                                            <button type="button" class="dropdown-btn edit-dropdown-btn" title="Show running applications (ordered by last started)">▼</button>
-                                        </div>
-                                        <button type="button" class="refresh-btn edit-refresh-btn" title="Refresh list">↻</button>
-                                        <div class="autocomplete-list edit-autocomplete-list"></div>
-                                    </div>
-                                    <div class="hint">Dropdown shows non-system applications only, ordered by last started — type to filter, ↻ to refresh.</div>
-                                    <div class="error-message edit-error"></div>
-                                    <div class="form-row">
-                                        <button class="primary save-game-btn" data-id="${gameIdAttr}">Save</button>
-                                        <button class="cancel-game-btn" data-id="${gameIdAttr}">Cancel</button>
-                                    </div>
-                                </div>
-                                <div class="game-details">
-                                    <span class="game-stat">ID: ${gameIdAttr} | Exec: <span class="badge-exe">${escapeHtml(game.executable)}</span></span>
-                                    <span>Total Play Time: <strong>${formatDuration(totalSecs)}</strong> across ${gameSessions.length} session(s)${isRunning ? ' + running' : ''}</span>
-                                    <span>Average: ${formatDuration(avgSecs)} | Last played: ${escapeHtml(lastPlayedStr)} ${isRunning ? '<span style="color:var(--primary-color)">● tracking</span>' : ''}</span>
-                                </div>
-                                <button class="small sessions-open-btn" data-id="${gameIdAttr}" style="margin-top:16px; padding:6px 12px; width:100%; justify-content:center; display:flex; gap:6px"><span>Sessions (${gameSessions.length}) →</span></button>
-                            </div>
-                        `;
-                    }
-
-                    return `
-                        <div class="game-item">
-                            <div class="game-header" data-game-id="${gameIdAttr}" style="cursor:default">
-                                <div class="game-title-area">
-                                    <span class="game-name">${escapeHtml(game.name)}</span>
-                                    ${isRunning ? '<span class="running-badge">Running</span>' : ''}
-                                </div>
-                                <div class="game-actions">
-                                    <button class="small edit-game-btn" data-id="${gameIdAttr}" title="Edit game">✎ Edit</button>
-                                    <button class="danger small remove-btn" data-id="${gameIdAttr}">🗑 Remove</button>
-                                </div>
-                            </div>
-                            <div class="game-details">
-                                <span class="game-stat">ID: ${gameIdAttr} | Exec: <span class="badge-exe">${escapeHtml(game.executable)}</span> ${isRunning ? '<span style="color:var(--primary-color)">● tracking</span>' : '<span style="color:#888">○ idle</span>'}</span>
-                                <span>Total Play Time: <strong>${formatDuration(totalSecs)}</strong> (${gameSessions.length} session(s))</span>
-                            </div>
-                            <button class="small sessions-open-btn" data-id="${gameIdAttr}" style="margin-top:16px; padding:6px 12px; width:100%; justify-content:center; display:flex; gap:6px"><span>Sessions (${gameSessions.length}) →</span></button>
+            <section class="detail-hero">
+                <div class="detail-identity">
+                    <div id="detail-avatar" class="game-avatar game-avatar-lg" aria-hidden="true"></div>
+                    <div class="detail-title-group">
+                        <div class="detail-title-row">
+                            <h1 id="sessions-title" class="detail-title">Game</h1>
+                            <span id="detail-live-indicator" class="inline-live-text hidden">
+                                <span class="live-dot" aria-hidden="true"></span>
+                                Tracking
+                            </span>
                         </div>
-                    `;
-                }).join('');
-            }
-
-            if (orphanedEntries.length > 0) {
-                html += '<div class="orphaned-header">Orphaned (Removed Games)</div>';
-                html += orphanedEntries.map(([gameId, gameSessions]) => {
-                    let totalSecs = 0;
-                    for (const session of gameSessions) totalSecs += session.duration_secs;
-                    return `
-                        <div class="game-item orphaned-item">
-                            <div class="game-header" style="cursor:default">
-                                <div class="game-title-area">
-                                    <span class="game-name orphaned">${escapeHtml(gameId)}</span>
-                                </div>
-                                <button class="danger delete-orphaned-btn" data-id="${escapeHtml(gameId)}">🗑 Delete</button>
-                            </div>
-                            <div class="game-details">
-                                <span>${gameSessions.length} session(s), ${formatDuration(totalSecs)} total</span>
-                            </div>
-                            <button class="small sessions-open-btn" data-id="${escapeHtml(gameId)}" data-orphaned="1" style="margin-top:16px; padding:6px 12px; width:100%; justify-content:center; display:flex; gap:6px"><span>Sessions (${gameSessions.length}) →</span></button>
+                        <div id="detail-exec-row" class="detail-exec-row">
+                            <span id="detail-exec-text" class="detail-exec-name"></span>
+                            <button type="button" id="copy-exec-btn" class="btn-inline-icon" title="Copy executable name" aria-label="Copy executable name">
+                                <svg width="14" height="14"><use href="#ic-copy"/></svg>
+                            </button>
                         </div>
-                    `;
-                }).join('');
-            }
+                    </div>
+                </div>
 
-            gameListEl.innerHTML = html;
+                <div class="detail-stats-row">
+                    <div id="sessions-telemetry" class="detail-telemetry"></div>
+                    <div class="detail-activity" aria-label="Game 14-day activity">
+                        <div class="activity-header">
+                            <span id="detail-14d-label" class="metric-label">Last 14 days</span>
+                            <span id="detail-14d-total" class="activity-total tabular-nums">0m</span>
+                        </div>
+                        <div id="detail-activity-sparkbar" class="activity-sparkbar" role="img" aria-label="Game daily playtime bars for the last 14 days"></div>
+                    </div>
+                </div>
+            </section>
 
-            attachGameEvents();
-            fitWindowToContent();
-        }
+            <div id="active-session-banner" class="active-session-banner hidden">
+                <div class="active-session-info">
+                    <span class="live-dot" aria-hidden="true"></span>
+                    <span id="active-session-started">Session in progress</span>
+                </div>
+                <span id="active-session-elapsed" class="active-session-elapsed tabular-nums">0m 0s</span>
+            </div>
 
-        function attachGameEvents() {
-            document.querySelectorAll('.remove-btn').forEach(btn => {
-                btn.addEventListener('click', async (e) => {
-                    e.stopPropagation();
-                    const id = e.currentTarget.getAttribute('data-id');
-                    if (confirm('Are you sure you want to remove this game?')) {
-                        try {
-                            await invoke('remove_game', { id });
-                            loadGames();
-                        } catch (err) {
-                            errorMsg.textContent = `Failed to remove: ${err}`;
-                        }
-                    }
-                });
-            });
+            <div class="sessions-section-bar">
+                <h2 class="section-heading">Session history</h2>
+                <div class="sort-control">
+                    <span id="session-sort-label" class="sort-label">Order</span>
+                    <div id="session-sort-group" class="segmented" role="radiogroup" aria-labelledby="session-sort-label">
+                        <label class="segmented-option">
+                            <input type="radio" name="session-sort" value="newest" checked>
+                            <span>Newest</span>
+                        </label>
+                        <label class="segmented-option">
+                            <input type="radio" name="session-sort" value="oldest">
+                            <span>Oldest</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
 
-            document.querySelectorAll('.edit-game-btn').forEach(btn => {
-                btn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    const id = e.currentTarget.getAttribute('data-id');
-                    editingGameId = id;
-                    loadGames();
-                    setTimeout(() => {
-                        const form = document.querySelector(`.game-edit-form[data-game-id="${id}"]`);
-                        if (form) {
-                            const input = form.querySelector('.edit-exec');
-                            const list = form.querySelector('.edit-autocomplete-list');
-                            const ddBtn = form.querySelector('.edit-dropdown-btn');
-                            const rBtn = form.querySelector('.edit-refresh-btn');
-                            if (input && list) setupAutocomplete(input, list, ddBtn);
-                            if (rBtn && !rBtn.dataset.bound) {
-                                rBtn.dataset.bound = '1';
-                                rBtn.addEventListener('click', async (ev) => {
-                                    ev.stopPropagation();
-                                    await loadRunningProcesses();
-                                    showAutocomplete(input, list);
-                                });
-                            }
-                            form.querySelector('.edit-name')?.focus();
-                        }
-                    }, 50);
-                });
-            });
+            <div id="sessions-scroll" class="scroll-region">
+                <div id="sessions-list" class="sessions-ledger"></div>
+            </div>
+        </main>
 
-            document.querySelectorAll('.cancel-game-btn').forEach(btn => {
-                btn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    editingGameId = null;
-                    loadGames();
-                });
-            });
+        <!-- Native Desktop Status Bar -->
+        <footer class="app-statusbar" aria-label="Tracker status">
+            <div class="statusbar-left">
+                <span class="status-item">
+                    <span class="status-dot-subtle" aria-hidden="true"></span>
+                    <span>Background polling · 5s</span>
+                </span>
+                <span class="statusbar-sep" aria-hidden="true">·</span>
+                <button type="button" id="statusbar-alerts-btn" class="statusbar-btn" title="Configure desktop tracking alerts">
+                    <svg width="13" height="13" aria-hidden="true"><use href="#ic-bell"/></svg>
+                    <span id="statusbar-alerts-text">Alerts: 5s · Bottom right</span>
+                </button>
+            </div>
+            <div class="statusbar-right" aria-hidden="true">
+                <span class="shortcut-chip"><kbd>/</kbd> Search</span>
+                <span class="shortcut-chip"><kbd>N</kbd> New</span>
+                <span class="shortcut-chip"><kbd>,</kbd> Alerts</span>
+            </div>
+        </footer>
+    </div>
 
-            document.querySelectorAll('.save-game-btn').forEach(btn => {
-                btn.addEventListener('click', async (e) => {
-                    e.stopPropagation();
-                    const id = e.currentTarget.getAttribute('data-id');
-                    const form = document.querySelector(`.game-edit-form[data-game-id="${id}"]`);
-                    const name = form.querySelector('.edit-name').value;
-                    const exe = form.querySelector('.edit-exec').value;
-                    const errEl = form.querySelector('.edit-error');
-                    errEl.textContent = '';
-                    try {
-                        await invoke('update_game', { id, name, executable: exe });
-                        editingGameId = null;
-                        loadGames();
-                    } catch (err) {
-                        errEl.textContent = String(err);
-                    }
-                });
-            });
+    <!-- Add / Edit Game Modal Dialog -->
+    <dialog id="game-dialog" class="modal" closedby="any" aria-labelledby="game-dialog-title">
+        <div class="modal-surface">
+            <div class="modal-header">
+                <h2 id="game-dialog-title" class="modal-title">Add game</h2>
+                <button type="button" id="close-game-dialog-btn" class="btn-icon modal-close" title="Close" aria-label="Close dialog">
+                    <svg width="16" height="16"><use href="#ic-close"/></svg>
+                </button>
+            </div>
+            <form id="game-dialog-form" class="modal-body" novalidate>
+                <div class="field-group">
+                    <label for="game-name-input" class="field-label">Game name</label>
+                    <input type="text" id="game-name-input" class="text-input" placeholder="e.g. Elden Ring" maxlength="100" autocomplete="off" required>
+                </div>
 
-            document.querySelectorAll('.delete-orphaned-btn').forEach(btn => {
-                btn.addEventListener('click', async (e) => {
-                    e.stopPropagation();
-                    const id = e.currentTarget.getAttribute('data-id');
-                    if (confirm(`Are you sure you want to delete ALL sessions for "${id}"? This cannot be undone.`)) {
-                        try {
-                            await invoke('remove_orphaned_session', { gameId: id });
-                            loadGames();
-                        } catch (err) {
-                            alert(`Failed to delete: ${err}`);
-                        }
-                    }
-                });
-            });
+                <div class="field-group">
+                    <div class="field-label-row">
+                        <label for="game-exec-input" class="field-label">Executable</label>
+                        <button type="button" id="refresh-exe-btn" class="btn-text-action" title="Scan running non-system applications">
+                            <svg width="13" height="13" aria-hidden="true"><use href="#ic-refresh"/></svg>
+                            <span>Scan running apps</span>
+                        </button>
+                    </div>
+                    <div class="combobox-wrap">
+                        <input
+                            type="text"
+                            id="game-exec-input"
+                            class="text-input combobox-input"
+                            placeholder="e.g. eldenring.exe"
+                            maxlength="100"
+                            autocomplete="off"
+                            role="combobox"
+                            aria-autocomplete="list"
+                            aria-expanded="false"
+                            aria-controls="exec-autocomplete-list"
+                            required
+                        >
+                        <button type="button" id="exec-dropdown-btn" class="combobox-toggle" title="Toggle running applications" aria-label="Show running applications">
+                            <svg width="15" height="15"><use href="#ic-chevron-down"/></svg>
+                        </button>
+                        <div id="exec-autocomplete-list" class="combobox-menu hidden" role="listbox" aria-label="Running applications"></div>
+                    </div>
+                    <p class="field-help">Matches running Windows executables case-insensitively. Dropdown lists non-system apps ordered by most recently launched.</p>
+                </div>
 
-            document.querySelectorAll('.sessions-open-btn').forEach(btn => {
-                btn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    const id = e.currentTarget.getAttribute('data-id');
-                    const orphaned = e.currentTarget.getAttribute('data-orphaned') === '1';
-                    openSessions(id, orphaned);
-                });
-            });
+                <div id="running-quick-pick" class="quick-pick-block hidden">
+                    <div class="quick-pick-header">
+                        <span class="field-label">Recently launched apps</span>
+                    </div>
+                    <div id="running-quick-list" class="quick-pick-list"></div>
+                </div>
 
-            document.querySelectorAll('.game-edit-form').forEach(form => {
-                const input = form.querySelector('.edit-exec');
-                const list = form.querySelector('.edit-autocomplete-list');
-                const ddBtn = form.querySelector('.edit-dropdown-btn');
-                if (input && list) setupAutocomplete(input, list, ddBtn);
-            });
-        }
+                <div id="game-form-error" class="form-error hidden" role="alert"></div>
 
-        async function addGame() {
-            const name = nameInput.value.trim();
-            const exec = execInput.value.trim();
-            
-            errorMsg.textContent = '';
-            
-            if (!name || !exec) {
-                errorMsg.textContent = 'All fields must be filled out.';
-                return;
-            }
+                <div class="modal-footer">
+                    <button type="button" id="cancel-game-dialog-btn" class="btn-secondary">Cancel</button>
+                    <button type="submit" id="submit-game-dialog-btn" class="btn-primary">Add game</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
 
-            try {
-                await invoke('add_game', { name, executable: exec });
-                nameInput.value = '';
-                execInput.value = '';
-                hideAutocomplete(execAutocompleteList);
-                closeAddGame();
-                loadGames();
-            } catch (err) {
-                errorMsg.textContent = String(err);
-            }
-        }
+    <!-- Add / Edit Session Modal Dialog -->
+    <dialog id="session-dialog" class="modal" closedby="any" aria-labelledby="session-dialog-title">
+        <div class="modal-surface">
+            <div class="modal-header">
+                <h2 id="session-dialog-title" class="modal-title">Log session</h2>
+                <button type="button" id="close-session-dialog-btn" class="btn-icon modal-close" title="Close" aria-label="Close dialog">
+                    <svg width="16" height="16"><use href="#ic-close"/></svg>
+                </button>
+            </div>
+            <form id="session-dialog-form" class="modal-body" novalidate>
+                <div id="session-duration-helper" class="duration-helper">
+                    <div class="field-label-row">
+                        <span class="field-label">Quick duration</span>
+                        <span class="field-help-inline">Calculates start from end time</span>
+                    </div>
+                    <div class="duration-controls-row">
+                        <div class="preset-group" role="group" aria-label="Duration presets">
+                            <button type="button" class="preset-btn" data-mins="15">15m</button>
+                            <button type="button" class="preset-btn" data-mins="30">30m</button>
+                            <button type="button" class="preset-btn" data-mins="60">1h</button>
+                            <button type="button" class="preset-btn" data-mins="120">2h</button>
+                            <button type="button" class="preset-btn" data-mins="180">3h</button>
+                        </div>
+                        <div class="duration-inputs">
+                            <input type="number" id="session-hours-input" class="text-input num-input tabular-nums" placeholder="0" min="0" max="999" aria-label="Hours">
+                            <span class="unit-label">h</span>
+                            <input type="number" id="session-mins-input" class="text-input num-input tabular-nums" placeholder="0" min="0" max="59" aria-label="Minutes">
+                            <span class="unit-label">m</span>
+                        </div>
+                    </div>
+                </div>
 
-        function escapeHtml(unsafe) {
-            if (unsafe === null || unsafe === undefined) return '';
-            // Preserve "0" and other falsy but valid values; only empty string is empty
-            const str = String(unsafe);
-            if (str === '') return '';
-            return str
-                 .replace(/&/g, "&amp;")
-                 .replace(/</g, "&lt;")
-                 .replace(/>/g, "&gt;")
-                 .replace(/"/g, "&quot;")
-                 .replace(/'/g, "&#039;");
-        }
+                <div class="datetime-grid">
+                    <div class="field-group">
+                        <label for="session-start-input" class="field-label">Start time</label>
+                        <input type="datetime-local" id="session-start-input" step="1" class="text-input tabular-nums" required>
+                    </div>
+                    <div class="field-group">
+                        <label for="session-end-input" class="field-label">End time</label>
+                        <input type="datetime-local" id="session-end-input" step="1" class="text-input tabular-nums">
+                    </div>
+                </div>
 
-        refreshBtn.addEventListener('click', () => {
-            if (isEditing() && !confirm('You have unsaved edits — refresh and discard changes?')) return;
-            loadGames();
-        });
-        addBtn.addEventListener('click', addGame);
-        toggleAddGameBtn.addEventListener('click', openAddGame);
-        closeAddGameBtn.addEventListener('click', closeAddGame);
-        cancelAddGameBtn.addEventListener('click', closeAddGame);
-        backBtn.addEventListener('click', goBackToGames);
-        toggleAddSessionBtn.addEventListener('click', () => {
-            if (sessionsAddForm.classList.contains('hidden')) openSessionsAddForm();
-            else {
-                sessionsAddOpen = false;
-                sessionsAddForm.classList.add('hidden');
-            }
-        });
-        confirmAddSessionBtn.addEventListener('click', confirmSessionsAdd);
-        cancelAddSessionBtn.addEventListener('click', () => {
-            sessionsAddOpen = false;
-            sessionsAddForm.classList.add('hidden');
-        });
-        deleteOrphanedPageBtn.addEventListener('click', async () => {
-            const id = view.gameId;
-            if (confirm(`Are you sure you want to delete ALL sessions for "${id}"? This cannot be undone.`)) {
-                try {
-                    await invoke('remove_orphaned_session', { gameId: id });
-                    goBackToGames();
-                    loadGames();
-                } catch (err) {
-                    alert(`Failed to delete: ${err}`);
-                }
-            }
-        });
-        refreshExeBtn.addEventListener('click', async () => {
-            await loadRunningProcesses();
-            showAutocomplete(execInput, execAutocompleteList);
-            execInput.focus();
-        });
-        
-        execInput.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') addGame();
-        });
-        nameInput.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') addGame();
-        });
+                <div id="session-preview-bar" class="session-preview-bar">
+                    <svg width="15" height="15" aria-hidden="true"><use href="#ic-clock"/></svg>
+                    <span id="session-preview-text" class="tabular-nums">Enter start and end time</span>
+                </div>
 
-        setupAutocomplete(execInput, execAutocompleteList, execDropdownBtn);
+                <div id="session-form-error" class="form-error hidden" role="alert"></div>
 
-        document.addEventListener('click', (e) => {
-            if (!e.target.closest('.input-group') && !e.target.closest('.autocomplete-list')) {
-                document.querySelectorAll('.autocomplete-list.visible').forEach(el => el.classList.remove('visible'));
-            }
-        });
+                <div class="modal-footer">
+                    <button type="button" id="cancel-session-dialog-btn" class="btn-secondary">Cancel</button>
+                    <button type="submit" id="submit-session-dialog-btn" class="btn-primary">Log session</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
 
-        // Do not auto-refresh while user is editing — otherwise the
-        // 1s `renderGames()` re-creates the form DOM and the active input
-        // loses focus (reported bug when editing a game title).
-        function isEditing() {
-            if (editingGameId !== null || editingSessionKey !== null) return true;
-            // Sessions-page add form open counts as editing (so you can use it)
-            if (sessionsAddOpen && view.name === 'sessions') return true;
-            const a = document.activeElement;
-            if (!a) return false;
-            if (a.id === 'game-name' || a.id === 'game-exec') return true;
-            if (a.classList.contains('edit-name') || a.classList.contains('edit-exec')) return true;
-            if (a.classList.contains('edit-start') || a.classList.contains('edit-end')) return true;
-            if (a.classList.contains('add-start') || a.classList.contains('add-end') || a.classList.contains('add-hours') || a.classList.contains('add-minutes')) return true;
-            if (a.closest && (a.closest('.game-edit-form') || a.closest('.session-edit-form') || a.closest('#add-game-section') || a.closest('#sessions-add-form'))) return true;
-            return false;
-        }
+    <!-- Destructive Action Confirmation Dialog -->
+    <dialog id="confirm-dialog" class="modal modal-compact" closedby="any" aria-labelledby="confirm-dialog-title">
+        <div class="modal-surface">
+            <div class="modal-header">
+                <h2 id="confirm-dialog-title" class="modal-title">Confirm action</h2>
+                <button type="button" id="close-confirm-dialog-btn" class="btn-icon modal-close" title="Close" aria-label="Close dialog">
+                    <svg width="16" height="16"><use href="#ic-close"/></svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                <p id="confirm-dialog-message" class="confirm-message"></p>
+                <div class="modal-footer">
+                    <button type="button" id="cancel-confirm-btn" class="btn-secondary">Cancel</button>
+                    <button type="button" id="accept-confirm-btn" class="btn-danger-solid">Delete</button>
+                </div>
+            </div>
+        </div>
+    </dialog>
 
-        loadGames();
-        loadRunningProcesses();
-        
-        let refreshInterval = setInterval(() => {
-            if (isEditing()) return;
-            loadGames();
-        }, 1000);
-        
-        document.addEventListener('visibilitychange', () => {
-            if (document.hidden) {
-                clearInterval(refreshInterval);
-            } else {
-                if (!isEditing()) loadGames();
-                else fitWindowToContent();
-                refreshInterval = setInterval(() => {
-                    if (isEditing()) return;
-                    loadGames();
-                }, 1000);
-            }
-        });
+    <!-- Notification Settings Modal Dialog -->
+    <dialog id="settings-dialog" class="modal" closedby="any" aria-labelledby="settings-dialog-title">
+        <div class="modal-surface">
+            <div class="modal-header">
+                <h2 id="settings-dialog-title" class="modal-title">Notification settings</h2>
+                <button type="button" id="close-settings-dialog-btn" class="btn-icon modal-close" title="Close" aria-label="Close dialog">
+                    <svg width="16" height="16"><use href="#ic-close"/></svg>
+                </button>
+            </div>
+            <form id="settings-dialog-form" class="modal-body" novalidate>
+                <div class="setting-row">
+                    <div class="setting-copy">
+                        <label for="settings-notify-toggle" class="setting-title">Tracking start alert</label>
+                        <p class="field-help">Show a desktop corner notification whenever a tracked game begins recording.</p>
+                    </div>
+                    <input type="checkbox" id="settings-notify-toggle" class="toggle-switch" role="switch" checked>
+                </div>
 
-        // Refit when the window is restored from tray/minimized.
-        window.addEventListener('focus', () => {
-            fitWindowToContent();
-        });
-        try {
-            if (window.__TAURI__?.window) {
-                const win = window.__TAURI__.window.getCurrentWindow();
-                if (typeof win.onFocusChanged === 'function') {
-                    win.onFocusChanged(({ payload: focused }) => {
-                        if (focused) fitWindowToContent();
-                    });
-                }
-            }
-        } catch {}
-        
-        window.addEventListener('unload', () => {
-            clearInterval(refreshInterval);
-        });
-    </script>
+                <div id="settings-duration-section" class="setting-duration-block">
+                    <div class="field-label-row">
+                        <label for="settings-duration-input" class="field-label">Display duration</label>
+                        <span class="field-help-inline">1 to 60 seconds (default 5s)</span>
+                    </div>
+                    <div class="duration-controls-row">
+                        <div class="preset-group" role="group" aria-label="Notification duration presets">
+                            <button type="button" class="preset-btn notify-preset-btn" data-secs="3">3s</button>
+                            <button type="button" class="preset-btn notify-preset-btn" data-secs="5">5s</button>
+                            <button type="button" class="preset-btn notify-preset-btn" data-secs="8">8s</button>
+                            <button type="button" class="preset-btn notify-preset-btn" data-secs="10">10s</button>
+                            <button type="button" class="preset-btn notify-preset-btn" data-secs="15">15s</button>
+                        </div>
+                        <div class="duration-inputs">
+                            <input type="number" id="settings-duration-input" class="text-input num-input tabular-nums" min="1" max="60" value="5" required aria-label="Notification duration in seconds">
+                            <span class="unit-label">sec</span>
+                        </div>
+                    </div>
+
+                    <div class="position-picker-row">
+                        <div class="position-picker-copy">
+                            <span id="notify-pos-label" class="field-label">Screen corner</span>
+                            <span id="notify-pos-value" class="field-help-inline">Bottom right</span>
+                        </div>
+                        <div id="notify-pos-grid" class="monitor-picker" role="radiogroup" aria-labelledby="notify-pos-label">
+                            <label class="corner-pad" title="Top left">
+                                <input type="radio" name="notify-pos" value="top-left">
+                                <span class="corner-dot"></span>
+                            </label>
+                            <label class="corner-pad" title="Top right">
+                                <input type="radio" name="notify-pos" value="top-right">
+                                <span class="corner-dot"></span>
+                            </label>
+                            <label class="corner-pad" title="Bottom left">
+                                <input type="radio" name="notify-pos" value="bottom-left">
+                                <span class="corner-dot"></span>
+                            </label>
+                            <label class="corner-pad" title="Bottom right">
+                                <input type="radio" name="notify-pos" value="bottom-right" checked>
+                                <span class="corner-dot"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="inline-toast-preview" aria-hidden="true">
+                        <span class="preview-avatar">PE</span>
+                        <span class="preview-copy">
+                            <span class="preview-top">
+                                <span class="preview-status"><span class="live-dot"></span>Tracking started</span>
+                                <span id="inline-preview-secs" class="preview-secs tabular-nums">5s</span>
+                            </span>
+                            <span id="inline-preview-game" class="preview-title">Path of Exile 2</span>
+                            <span id="inline-preview-meta" class="preview-meta tabular-nums">17h 29m logged · PathOfExileSteam.exe</span>
+                        </span>
+                        <span class="preview-bar"></span>
+                    </div>
+                </div>
+
+                <div id="settings-form-error" class="form-error hidden" role="alert"></div>
+
+                <div class="modal-footer modal-footer-split">
+                    <button type="button" id="preview-notification-btn" class="btn-secondary">
+                        <svg width="14" height="14" aria-hidden="true"><use href="#ic-bell"/></svg>
+                        <span>Test on desktop</span>
+                    </button>
+                    <div class="modal-footer-right">
+                        <button type="button" id="cancel-settings-dialog-btn" class="btn-secondary">Cancel</button>
+                        <button type="submit" id="submit-settings-dialog-btn" class="btn-primary">Save</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+    <!-- Persistent Toast Notification Region (uses popover="manual") -->
+    <div id="toast-region" class="toast-region" role="region" aria-label="Notifications"></div>
+
+    <script type="module" src="app.js"></script>
 </body>
 </html>
