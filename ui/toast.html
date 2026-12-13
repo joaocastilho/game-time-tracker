@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark light">
+    <title>Tracking Notification</title>
+    <style>
+        :root {
+            --font-sans: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+            --font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+            --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+            --card-bg: #10141C;
+            --card-sheen: radial-gradient(240px 110px at 0% 0%, rgba(34, 197, 94, 0.14), transparent 72%);
+            --card-border: rgba(34, 197, 94, 0.34);
+            --card-top-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            --card-shadow: 0 8px 18px rgba(0, 0, 0, 0.45), 0 2px 5px rgba(0, 0, 0, 0.28);
+
+            --text-primary: #F5F7FA;
+            --text-secondary: #9CA9BE;
+            --text-muted: #7C89A0;
+            --live: #22C55E;
+            --live-soft: rgba(34, 197, 94, 0.18);
+            --live-text: #4ADE80;
+            --live-glow: 0 0 10px rgba(34, 197, 94, 0.45);
+            --track-bg: rgba(255, 255, 255, 0.07);
+            --close-hover: rgba(255, 255, 255, 0.09);
+
+            color-scheme: dark;
+        }
+
+        :root[data-theme="light"] {
+            --card-bg: #FFFFFF;
+            --card-sheen: radial-gradient(240px 110px at 0% 0%, rgba(21, 128, 61, 0.09), transparent 72%);
+            --card-border: rgba(21, 128, 61, 0.28);
+            --card-top-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+            --card-shadow: 0 8px 18px rgba(15, 23, 42, 0.14), 0 2px 5px rgba(15, 23, 42, 0.08);
+
+            --text-primary: #0F172A;
+            --text-secondary: #475569;
+            --text-muted: #64748B;
+            --live: #15803D;
+            --live-soft: rgba(21, 128, 61, 0.14);
+            --live-text: #15803D;
+            --live-glow: 0 0 8px rgba(21, 128, 61, 0.3);
+            --track-bg: rgba(15, 23, 42, 0.08);
+            --close-hover: rgba(15, 23, 42, 0.07);
+
+            color-scheme: light;
+        }
+
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            background: transparent;
+            overflow: hidden;
+            font-family: var(--font-sans);
+            -webkit-font-smoothing: antialiased;
+            user-select: none;
+        }
+
+        .toast-stage {
+            width: 100%;
+            height: 100%;
+            padding: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .toast-card {
+            --slide-dir: 18px;
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background-color: var(--card-bg);
+            background-image: var(--card-sheen);
+            border: 1px solid var(--card-border);
+            border-radius: 14px;
+            box-shadow: var(--card-shadow), var(--card-top-highlight);
+            display: flex;
+            align-items: center;
+            gap: 13px;
+            padding: 13px 12px 16px 15px;
+            overflow: hidden;
+            opacity: 0;
+            transform: translateX(var(--slide-dir));
+            transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out);
+        }
+
+        .toast-card.from-left {
+            --slide-dir: -18px;
+        }
+
+        .toast-card.is-visible {
+            opacity: 1;
+            transform: translateX(0);
+        }
+
+        .toast-card.is-leaving {
+            opacity: 0;
+            transform: translateX(var(--slide-dir));
+        }
+
+        .avatar {
+            width: 44px;
+            height: 44px;
+            border-radius: 11px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-family: var(--font-display);
+            font-size: 0.9375rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            flex-shrink: 0;
+            background-color: hsl(var(--avatar-hue, 166) 38% 20%);
+            color: hsl(var(--avatar-hue, 166) 82% 80%);
+            box-shadow: 0 0 0 2px var(--card-bg), 0 0 0 3.5px var(--live);
+        }
+
+        :root[data-theme="light"] .avatar {
+            background-color: hsl(var(--avatar-hue, 166) 54% 92%);
+            color: hsl(var(--avatar-hue, 166) 65% 28%);
+        }
+
+        .content {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .top-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .status-row {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 0.8125rem;
+            font-weight: 600;
+            color: var(--live-text);
+            line-height: 1.2;
+        }
+
+        .live-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background-color: var(--live);
+            box-shadow: 0 0 0 3px var(--live-soft);
+            flex-shrink: 0;
+        }
+
+        @media (prefers-reduced-motion: no-preference) {
+            .live-dot {
+                animation: dot-pulse 1.8s var(--ease-out) infinite;
+            }
+            @keyframes dot-pulse {
+                0%, 100% { box-shadow: 0 0 0 2px var(--live-soft); }
+                50% { box-shadow: 0 0 0 5px var(--live-soft); }
+            }
+        }
+
+        .countdown-label {
+            font-size: 0.75rem;
+            font-variant-numeric: tabular-nums;
+            color: var(--text-muted);
+            font-weight: 550;
+            flex-shrink: 0;
+        }
+
+        .game-title {
+            font-family: var(--font-display);
+            font-size: 1rem;
+            font-weight: 700;
+            letter-spacing: -0.015em;
+            color: var(--text-primary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            line-height: 1.3;
+        }
+
+        .game-meta {
+            font-size: 0.8125rem;
+            font-variant-numeric: tabular-nums;
+            color: var(--text-secondary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            line-height: 1.25;
+        }
+
+        .dismiss-btn {
+            align-self: flex-start;
+            width: 26px;
+            height: 26px;
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border: none;
+            border-radius: 6px;
+            background: transparent;
+            color: var(--text-muted);
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
+        }
+
+        .dismiss-btn:hover {
+            background-color: var(--close-hover);
+            color: var(--text-primary);
+        }
+
+        .progress-track {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 3px;
+            background-color: var(--track-bg);
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 100%;
+            background-color: var(--live);
+            box-shadow: var(--live-glow);
+            transform-origin: left center;
+            transform: scaleX(1);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .toast-card {
+                transform: none;
+                transition: opacity 80ms linear;
+            }
+            .toast-card.is-visible,
+            .toast-card.is-leaving {
+                transform: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="toast-stage">
+        <div id="toast-card" class="toast-card" role="status" aria-live="polite">
+            <div id="avatar" class="avatar" aria-hidden="true">GT</div>
+            <div class="content">
+                <div class="top-row">
+                    <div class="status-row">
+                        <span class="live-dot" aria-hidden="true"></span>
+                        <span>Tracking started</span>
+                    </div>
+                    <span id="countdown-label" class="countdown-label">5s</span>
+                </div>
+                <div id="game-title" class="game-title">Game</div>
+                <div id="game-meta" class="game-meta">game.exe</div>
+            </div>
+            <button type="button" id="dismiss-btn" class="dismiss-btn" title="Dismiss" aria-label="Dismiss notification">
+                <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                </svg>
+            </button>
+            <div class="progress-track" aria-hidden="true">
+                <div id="progress-fill" class="progress-fill"></div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        const invoke = window.__TAURI__?.core?.invoke;
+        const cardEl = document.getElementById('toast-card');
+        const avatarEl = document.getElementById('avatar');
+        const titleEl = document.getElementById('game-title');
+        const metaEl = document.getElementById('game-meta');
+        const countdownEl = document.getElementById('countdown-label');
+        const progressEl = document.getElementById('progress-fill');
+        const dismissBtn = document.getElementById('dismiss-btn');
+
+        const AVATAR_HUES = [32, 198, 224, 268, 342, 166, 46, 14];
+        let leaveTimer = null;
+        let countdownInterval = null;
+        let progressAnim = null;
+        let revealed = false;
+
+        function getAvatarHue(seed) {
+            let hash = 0;
+            const str = String(seed || '');
+            for (let i = 0; i < str.length; i++) {
+                hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
+            }
+            return AVATAR_HUES[hash % AVATAR_HUES.length];
+        }
+
+        function getGameMonogram(name) {
+            const cleaned = String(name || '')
+                .trim()
+                .replace(/[^a-zA-Z0-9\s]/g, ' ')
+                .replace(/\s+/g, ' ');
+            if (!cleaned) return '?';
+            const rawWords = cleaned.split(' ').filter(Boolean);
+            const stopWords = /^(the|a|an|of|and|in|to|for|on|at)$/i;
+            const significant = rawWords.filter((w) => !stopWords.test(w));
+            const words = significant.length >= 2 ? significant : rawWords;
+            if (words.length >= 2) {
+                return (words[0][0] + words[1][0]).toUpperCase();
+            }
+            return words[0].slice(0, 2).toUpperCase();
+        }
+
+        function formatLoggedTime(totalSecs) {
+            const safe = Math.max(0, Math.floor(Number(totalSecs) || 0));
+            const h = Math.floor(safe / 3600);
+            const m = Math.floor((safe % 3600) / 60);
+            if (h > 0) return `${h}h ${m}m logged`;
+            if (m > 0) return `${m}m logged`;
+            return 'First session';
+        }
+
+        function resolveTheme(explicitTheme) {
+            if (explicitTheme === 'light' || explicitTheme === 'dark') return explicitTheme;
+            try {
+                const stored = localStorage.getItem('gtt-theme');
+                if (stored === 'light' || stored === 'dark') return stored;
+            } catch {}
+            return 'dark';
+        }
+
+        function showToastPayload({ name, exe, total, duration, pos, theme }) {
+            clearTimeout(leaveTimer);
+            clearInterval(countdownInterval);
+            if (progressAnim) {
+                progressAnim.cancel();
+                progressAnim = null;
+            }
+
+            const secs = Math.min(60, Math.max(1, Number(duration) || 5));
+            document.documentElement.dataset.theme = resolveTheme(theme);
+
+            const isLeft = pos === 'bottom-left' || pos === 'top-left';
+            cardEl.classList.toggle('from-left', isLeft);
+
+            titleEl.textContent = name || 'Game';
+            const loggedStr = formatLoggedTime(total);
+            metaEl.textContent = exe ? `${loggedStr} · ${exe}` : loggedStr;
+            avatarEl.textContent = getGameMonogram(name);
+            avatarEl.style.setProperty('--avatar-hue', String(getAvatarHue(name)));
+
+            let remaining = secs;
+            countdownEl.textContent = `${remaining}s`;
+            countdownInterval = setInterval(() => {
+                remaining = Math.max(0, remaining - 1);
+                countdownEl.textContent = remaining > 0 ? `${remaining}s` : '';
+                if (remaining <= 0) clearInterval(countdownInterval);
+            }, 1000);
+
+            cardEl.classList.remove('is-leaving');
+            requestAnimationFrame(() => {
+                if (!revealed && invoke) {
+                    revealed = true;
+                    invoke('reveal_notification_window').catch(() => {});
+                }
+                requestAnimationFrame(() => {
+                    cardEl.classList.add('is-visible');
+                });
+            });
+
+            if (typeof progressEl.animate === 'function') {
+                progressAnim = progressEl.animate(
+                    [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }],
+                    { duration: secs * 1000, easing: 'linear', fill: 'forwards' }
+                );
+            }
+
+            leaveTimer = setTimeout(() => {
+                cardEl.classList.remove('is-visible');
+                cardEl.classList.add('is-leaving');
+            }, Math.max(200, secs * 1000 - 40));
+        }
+
+        window.__showTrackingToast = showToastPayload;
+
+        dismissBtn.addEventListener('click', () => {
+            clearTimeout(leaveTimer);
+            clearInterval(countdownInterval);
+            cardEl.classList.remove('is-visible');
+            cardEl.classList.add('is-leaving');
+            if (invoke) {
+                invoke('dismiss_notification').catch(() => {});
+            }
+        });
+
+        const params = new URLSearchParams(window.location.search);
+        showToastPayload({
+            name: params.get('name') || 'Path of Exile 2',
+            exe: params.get('exe') || 'PathOfExileSteam.exe',
+            total: params.get('total') || '0',
+            duration: params.get('duration') || '5',
+            pos: params.get('pos') || 'bottom-right',
+            theme: params.get('theme') || '',
+        });
+    </script>
+</body>
+</html>
