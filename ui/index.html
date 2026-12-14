@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="dark light">
     <title>Game Time Tracker</title>
+    <link id="app-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='p' x1='0' y1='25' x2='0' y2='58' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23F8FAFC'/%3E%3Cstop offset='100%25' stop-color='%23CBD5E1'/%3E%3C/linearGradient%3E%3ClinearGradient id='a' x1='0' y1='6' x2='0' y2='14' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23FBBF24'/%3E%3Cstop offset='100%25' stop-color='%23F59E0B'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M24 12A18.8 18.8 0 0 1 40 12' fill='none' stroke='%2311151D' stroke-width='9.2' stroke-linecap='round'/%3E%3Cpath d='M24 12A18.8 18.8 0 0 1 40 12' fill='none' stroke='url(%23a)' stroke-width='6.2' stroke-linecap='round'/%3E%3Cpath d='M16.5 24.9H47.5C53.5 24.9 56.8 29 58.2 35L60.8 48.2C62 53.8 57.6 58.6 52 57.8C48.3 57.2 45.6 54.4 43.6 50.8C41 46.2 36.8 44.4 32 44.4C27.2 44.4 23 46.2 20.4 50.8C18.4 54.4 15.7 57.2 12 57.8C6.4 58.6 2 53.8 3.2 48.2L5.8 35C7.2 29 10.5 24.9 16.5 24.9Z' fill='url(%23p)' stroke='%2311151D' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M18.6 31.4V41M13.8 36.2H23.4' stroke='%2311151D' stroke-width='4.5' stroke-linecap='round'/%3E%3Ccircle cx='46.8' cy='32.6' r='4' fill='%23F59E0B'/%3E%3Ccircle cx='40' cy='39.2' r='3.6' fill='%2311151D'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -15,12 +16,36 @@
     <!-- Reusable crisp inline SVG icon sprite -->
     <svg class="svg-sprite" aria-hidden="true" focusable="false">
         <defs>
-            <symbol id="ic-brand" viewBox="0 0 24 24" fill="none">
-                <path d="M9.6 5.2a6.4 6.4 0 0 1 4.8 0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                <path d="M7.6 8.8h8.8c2.4 0 4.1 1.9 4.4 4.3l.4 3.3c.2 1.7-1.1 3-2.7 2.6-1-.2-1.8-.9-2.4-2l-.7-1.4H8.6l-.7 1.4c-.6 1.1-1.4 1.8-2.4 2-1.6.4-2.9-.9-2.7-2.6l.4-3.3c.3-2.4 2-4.3 4.4-4.3z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
-                <path d="M8.5 11.4v3M7 12.9h3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
-                <circle cx="16.4" cy="11.9" r="1.15" fill="currentColor"/>
-                <circle cx="14.2" cy="13.9" r="1.05" fill="currentColor"/>
+            <linearGradient id="brand-arc-idle" x1="0" y1="6" x2="0" y2="14" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#FBBF24"/>
+                <stop offset="100%" stop-color="#F59E0B"/>
+            </linearGradient>
+            <linearGradient id="brand-arc-live" x1="0" y1="6" x2="0" y2="14" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#4ADE80"/>
+                <stop offset="100%" stop-color="#22C55E"/>
+            </linearGradient>
+            <linearGradient id="brand-pad-grad" x1="0" y1="25" x2="0" y2="58" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#F8FAFC"/>
+                <stop offset="100%" stop-color="#CBD5E1"/>
+            </linearGradient>
+            <!-- Idle Pulse Controller (borderless full-bleed match with system tray Idle icon) -->
+            <symbol id="ic-brand" viewBox="0 0 64 64" fill="none">
+                <path d="M24 12A18.8 18.8 0 0 1 40 12" stroke="#11151D" stroke-width="9.2" stroke-linecap="round"/>
+                <path d="M24 12A18.8 18.8 0 0 1 40 12" stroke="url(#brand-arc-idle)" stroke-width="6.2" stroke-linecap="round"/>
+                <path d="M16.5 24.9H47.5C53.5 24.9 56.8 29 58.2 35L60.8 48.2C62 53.8 57.6 58.6 52 57.8C48.3 57.2 45.6 54.4 43.6 50.8C41 46.2 36.8 44.4 32 44.4C27.2 44.4 23 46.2 20.4 50.8C18.4 54.4 15.7 57.2 12 57.8C6.4 58.6 2 53.8 3.2 48.2L5.8 35C7.2 29 10.5 24.9 16.5 24.9Z" fill="url(#brand-pad-grad)" stroke="#11151D" stroke-width="2.4" stroke-linejoin="round"/>
+                <path d="M18.6 31.4V41M13.8 36.2H23.4" stroke="#11151D" stroke-width="4.5" stroke-linecap="round"/>
+                <circle cx="46.8" cy="32.6" r="4" fill="#F59E0B"/>
+                <circle cx="40" cy="39.2" r="3.6" fill="#11151D"/>
+            </symbol>
+            <!-- Tracking Pulse Controller (borderless full-bleed match with system tray Tracking icon) -->
+            <symbol id="ic-brand-live" viewBox="0 0 64 64" fill="none">
+                <path d="M24 12A18.8 18.8 0 0 1 40 12" stroke="#11151D" stroke-width="9.2" stroke-linecap="round"/>
+                <path d="M24 12A18.8 18.8 0 0 1 40 12" stroke="url(#brand-arc-live)" stroke-width="6.2" stroke-linecap="round"/>
+                <path d="M16.5 24.9H47.5C53.5 24.9 56.8 29 58.2 35L60.8 48.2C62 53.8 57.6 58.6 52 57.8C48.3 57.2 45.6 54.4 43.6 50.8C41 46.2 36.8 44.4 32 44.4C27.2 44.4 23 46.2 20.4 50.8C18.4 54.4 15.7 57.2 12 57.8C6.4 58.6 2 53.8 3.2 48.2L5.8 35C7.2 29 10.5 24.9 16.5 24.9Z" fill="url(#brand-pad-grad)" stroke="#11151D" stroke-width="2.4" stroke-linejoin="round"/>
+                <path d="M18.6 31.4V41M13.8 36.2H23.4" stroke="#11151D" stroke-width="4.5" stroke-linecap="round"/>
+                <circle cx="46.8" cy="32.6" r="4" fill="#22C55E"/>
+                <circle cx="40" cy="39.2" r="3.6" fill="#11151D"/>
+                <circle cx="55.2" cy="11.2" r="5.4" fill="#22C55E" stroke="#11151D" stroke-width="1.9"/>
             </symbol>
             <symbol id="ic-plus" viewBox="0 0 20 20" fill="none">
                 <path d="M10 4.25v11.5M4.25 10h11.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
@@ -86,7 +111,7 @@
             <div class="brand-cluster">
                 <button type="button" id="brand-home-btn" class="brand-home" title="Return to game library">
                     <span class="brand-mark" aria-hidden="true">
-                        <svg width="20" height="20"><use href="#ic-brand"/></svg>
+                        <svg id="brand-icon-svg" width="34" height="34"><use href="#ic-brand"/></svg>
                     </span>
                     <span class="brand-name">Game Time Tracker</span>
                 </button>
@@ -197,13 +222,24 @@
             </div>
         </main>
 
-        <!-- Dedicated Sessions Detail View -->
+        <!-- Dedicated Game Detail View (Overview + Full-Height Sessions Sections) -->
         <main id="sessions-view" class="view-pane hidden">
             <div class="detail-top-bar">
-                <button type="button" id="back-btn" class="btn-ghost back-btn" title="Back to library (Esc)">
-                    <svg width="16" height="16" aria-hidden="true"><use href="#ic-arrow-left"/></svg>
-                    <span>Library</span>
-                </button>
+                <div class="detail-top-left">
+                    <button type="button" id="back-btn" class="btn-ghost back-btn" title="Back to library (Esc)">
+                        <svg width="16" height="16" aria-hidden="true"><use href="#ic-arrow-left"/></svg>
+                        <span>Library</span>
+                    </button>
+                    <div id="detail-section-tabs" class="segmented detail-tabs" role="tablist" aria-label="Game sections">
+                        <button type="button" id="tab-overview-btn" class="detail-tab is-active" role="tab" aria-selected="true" aria-controls="game-overview-section" data-tab="overview">
+                            <span>Overview</span>
+                        </button>
+                        <button type="button" id="tab-sessions-btn" class="detail-tab" role="tab" aria-selected="false" aria-controls="game-sessions-section" data-tab="sessions">
+                            <span>Session history</span>
+                            <span id="detail-sessions-tab-count" class="tab-count tabular-nums">0</span>
+                        </button>
+                    </div>
+                </div>
                 <div class="detail-top-actions">
                     <button type="button" id="detail-edit-game-btn" class="btn-secondary">
                         <svg width="15" height="15" aria-hidden="true"><use href="#ic-edit"/></svg>
@@ -216,65 +252,111 @@
                 </div>
             </div>
 
-            <section class="detail-hero">
-                <div class="detail-identity">
-                    <div id="detail-avatar" class="game-avatar game-avatar-lg" aria-hidden="true"></div>
-                    <div class="detail-title-group">
-                        <div class="detail-title-row">
-                            <h1 id="sessions-title" class="detail-title">Game</h1>
-                            <span id="detail-live-indicator" class="inline-live-text hidden">
-                                <span class="live-dot" aria-hidden="true"></span>
-                                Tracking
-                            </span>
-                        </div>
-                        <div id="detail-exec-row" class="detail-exec-row">
-                            <span id="detail-exec-text" class="detail-exec-name"></span>
-                            <button type="button" id="copy-exec-btn" class="btn-inline-icon" title="Copy executable name" aria-label="Copy executable name">
-                                <svg width="14" height="14"><use href="#ic-copy"/></svg>
-                            </button>
+            <!-- Section 1: Game Overview -->
+            <div id="game-overview-section" class="detail-section scroll-region" role="tabpanel" aria-labelledby="tab-overview-btn">
+                <section class="detail-hero">
+                    <div class="detail-identity">
+                        <div class="detail-title-group">
+                            <div class="detail-title-row">
+                                <h1 id="sessions-title" class="detail-title">Game</h1>
+                                <span id="detail-live-indicator" class="inline-live-text hidden">
+                                    <span class="live-dot" aria-hidden="true"></span>
+                                    Tracking
+                                </span>
+                            </div>
+                            <div id="detail-exec-row" class="detail-exec-row">
+                                <span id="detail-exec-text" class="detail-exec-name"></span>
+                                <button type="button" id="copy-exec-btn" class="btn-inline-icon" title="Copy executable name" aria-label="Copy executable name">
+                                    <svg width="14" height="14"><use href="#ic-copy"/></svg>
+                                </button>
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                <div class="detail-stats-row">
-                    <div id="sessions-telemetry" class="detail-telemetry"></div>
-                    <div class="detail-activity" aria-label="Game 14-day activity">
-                        <div class="activity-header">
-                            <span id="detail-14d-label" class="metric-label">Last 14 days</span>
-                            <span id="detail-14d-total" class="activity-total tabular-nums">0m</span>
+                    <div class="detail-stats-row">
+                        <div id="sessions-telemetry" class="detail-telemetry"></div>
+                        <div class="detail-activity" aria-label="Game 14-day activity">
+                            <div class="activity-header">
+                                <span id="detail-14d-label" class="metric-label">Last 14 days</span>
+                                <span id="detail-14d-total" class="activity-total tabular-nums">0m</span>
+                            </div>
+                            <div id="detail-activity-sparkbar" class="activity-sparkbar" role="img" aria-label="Game daily playtime bars for the last 14 days"></div>
                         </div>
-                        <div id="detail-activity-sparkbar" class="activity-sparkbar" role="img" aria-label="Game daily playtime bars for the last 14 days"></div>
                     </div>
-                </div>
-            </section>
+                </section>
 
-            <div id="active-session-banner" class="active-session-banner hidden">
-                <div class="active-session-info">
-                    <span class="live-dot" aria-hidden="true"></span>
-                    <span id="active-session-started">Session in progress</span>
+                <div id="active-session-banner" class="active-session-banner hidden">
+                    <div class="active-session-info">
+                        <span class="live-dot" aria-hidden="true"></span>
+                        <span id="active-session-started">Session in progress</span>
+                    </div>
+                    <span id="active-session-elapsed" class="active-session-elapsed tabular-nums">0m 0s</span>
                 </div>
-                <span id="active-session-elapsed" class="active-session-elapsed tabular-nums">0m 0s</span>
+
+                <section class="recent-sessions-block" aria-label="Recent sessions">
+                    <div class="recent-sessions-header">
+                        <h2 class="section-heading">Recent sessions</h2>
+                        <button type="button" id="open-all-sessions-btn" class="btn-text-action">
+                            <span id="open-all-sessions-label">View all sessions</span>
+                            <svg width="14" height="14" aria-hidden="true"><use href="#ic-chevron-right"/></svg>
+                        </button>
+                    </div>
+                    <div id="overview-recent-list"></div>
+                </section>
             </div>
 
-            <div class="sessions-section-bar">
-                <h2 class="section-heading">Session history</h2>
-                <div class="sort-control">
-                    <span id="session-sort-label" class="sort-label">Order</span>
-                    <div id="session-sort-group" class="segmented" role="radiogroup" aria-labelledby="session-sort-label">
-                        <label class="segmented-option">
-                            <input type="radio" name="session-sort" value="newest" checked>
-                            <span>Newest</span>
-                        </label>
-                        <label class="segmented-option">
-                            <input type="radio" name="session-sort" value="oldest">
-                            <span>Oldest</span>
-                        </label>
+            <!-- Section 2: Dedicated Full-Height Session History -->
+            <div id="game-sessions-section" class="detail-section detail-section-sessions hidden" role="tabpanel" aria-labelledby="tab-sessions-btn">
+                <div id="sessions-game-strip" class="sessions-game-strip">
+                    <div class="sessions-game-strip-left">
+                        <span id="sessions-context-title" class="sessions-context-title">Game</span>
+                        <span id="sessions-context-live" class="inline-live-text hidden">
+                            <span class="live-dot" aria-hidden="true"></span>
+                            <span id="sessions-context-elapsed" class="tabular-nums">Tracking</span>
+                        </span>
+                    </div>
+                    <span id="sessions-context-total" class="sessions-context-total tabular-nums">0h 0m 0s</span>
+                </div>
+
+                <div class="sessions-section-bar">
+                    <div class="sessions-bar-left">
+                        <span id="sessions-filtered-summary" class="sessions-summary tabular-nums"></span>
+                        <button type="button" id="clear-day-filter-btn" class="day-filter-pill hidden" title="Show all days">
+                            <span id="day-filter-pill-label"></span>
+                            <svg width="13" height="13" aria-hidden="true"><use href="#ic-close"/></svg>
+                        </button>
+                    </div>
+                    <div class="sessions-bar-controls">
+                        <div id="session-range-group" class="segmented" role="radiogroup" aria-label="Filter sessions by date range">
+                            <label class="segmented-option">
+                                <input type="radio" name="session-range" value="all" checked>
+                                <span>All</span>
+                            </label>
+                            <label class="segmented-option">
+                                <input type="radio" name="session-range" value="7d">
+                                <span>7d</span>
+                            </label>
+                            <label class="segmented-option">
+                                <input type="radio" name="session-range" value="30d">
+                                <span>30d</span>
+                            </label>
+                        </div>
+                        <div id="session-sort-group" class="segmented" role="radiogroup" aria-label="Order sessions">
+                            <label class="segmented-option">
+                                <input type="radio" name="session-sort" value="newest" checked>
+                                <span>Newest</span>
+                            </label>
+                            <label class="segmented-option">
+                                <input type="radio" name="session-sort" value="oldest">
+                                <span>Oldest</span>
+                            </label>
+                        </div>
                     </div>
                 </div>
-            </div>
 
-            <div id="sessions-scroll" class="scroll-region">
-                <div id="sessions-list" class="sessions-ledger"></div>
+                <div id="sessions-scroll" class="scroll-region">
+                    <div id="sessions-list" class="sessions-ledger"></div>
+                </div>
             </div>
         </main>
 
@@ -501,7 +583,9 @@
                     </div>
 
                     <div class="inline-toast-preview" aria-hidden="true">
-                        <span class="preview-avatar">PE</span>
+                        <span class="preview-app-icon">
+                            <svg width="42" height="42"><use href="#ic-brand-live"/></svg>
+                        </span>
                         <span class="preview-copy">
                             <span class="preview-top">
                                 <span class="preview-status"><span class="live-dot"></span>Tracking started</span>

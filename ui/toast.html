@@ -112,26 +112,19 @@
             transform: translateX(var(--slide-dir));
         }
 
-        .avatar {
-            width: 44px;
-            height: 44px;
-            border-radius: 11px;
+        .app-icon {
+            width: 48px;
+            height: 48px;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-family: var(--font-display);
-            font-size: 0.9375rem;
-            font-weight: 700;
-            letter-spacing: -0.02em;
             flex-shrink: 0;
-            background-color: hsl(var(--avatar-hue, 166) 38% 20%);
-            color: hsl(var(--avatar-hue, 166) 82% 80%);
-            box-shadow: 0 0 0 2px var(--card-bg), 0 0 0 3.5px var(--live);
         }
 
-        :root[data-theme="light"] .avatar {
-            background-color: hsl(var(--avatar-hue, 166) 54% 92%);
-            color: hsl(var(--avatar-hue, 166) 65% 28%);
+        .app-icon svg {
+            display: block;
+            width: 48px;
+            height: 48px;
         }
 
         .content {
@@ -153,7 +146,7 @@
             display: flex;
             align-items: center;
             gap: 7px;
-            font-size: 0.8125rem;
+            font-size: 0.875rem;
             font-weight: 600;
             color: var(--live-text);
             line-height: 1.2;
@@ -179,16 +172,16 @@
         }
 
         .countdown-label {
-            font-size: 0.75rem;
+            font-size: 0.875rem;
             font-variant-numeric: tabular-nums;
-            color: var(--text-muted);
+            color: var(--text-secondary);
             font-weight: 550;
             flex-shrink: 0;
         }
 
         .game-title {
             font-family: var(--font-display);
-            font-size: 1rem;
+            font-size: 1.125rem;
             font-weight: 700;
             letter-spacing: -0.015em;
             color: var(--text-primary);
@@ -199,7 +192,7 @@
         }
 
         .game-meta {
-            font-size: 0.8125rem;
+            font-size: 0.875rem;
             font-variant-numeric: tabular-nums;
             color: var(--text-secondary);
             white-space: nowrap;
@@ -263,7 +256,27 @@
 <body>
     <div class="toast-stage">
         <div id="toast-card" class="toast-card" role="status" aria-live="polite">
-            <div id="avatar" class="avatar" aria-hidden="true">GT</div>
+            <div class="app-icon" aria-hidden="true">
+                <svg viewBox="0 0 64 64" fill="none">
+                    <defs>
+                        <linearGradient id="ta" x1="0" y1="6" x2="0" y2="14" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stop-color="#4ADE80"/>
+                            <stop offset="100%" stop-color="#22C55E"/>
+                        </linearGradient>
+                        <linearGradient id="tp" x1="0" y1="25" x2="0" y2="58" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stop-color="#F8FAFC"/>
+                            <stop offset="100%" stop-color="#CBD5E1"/>
+                        </linearGradient>
+                    </defs>
+                    <path d="M24 12A18.8 18.8 0 0 1 40 12" stroke="#11151D" stroke-width="9.2" stroke-linecap="round"/>
+                    <path d="M24 12A18.8 18.8 0 0 1 40 12" stroke="url(#ta)" stroke-width="6.2" stroke-linecap="round"/>
+                    <path d="M16.5 24.9H47.5C53.5 24.9 56.8 29 58.2 35L60.8 48.2C62 53.8 57.6 58.6 52 57.8C48.3 57.2 45.6 54.4 43.6 50.8C41 46.2 36.8 44.4 32 44.4C27.2 44.4 23 46.2 20.4 50.8C18.4 54.4 15.7 57.2 12 57.8C6.4 58.6 2 53.8 3.2 48.2L5.8 35C7.2 29 10.5 24.9 16.5 24.9Z" fill="url(#tp)" stroke="#11151D" stroke-width="2.4" stroke-linejoin="round"/>
+                    <path d="M18.6 31.4V41M13.8 36.2H23.4" stroke="#11151D" stroke-width="4.5" stroke-linecap="round"/>
+                    <circle cx="46.8" cy="32.6" r="4" fill="#22C55E"/>
+                    <circle cx="40" cy="39.2" r="3.6" fill="#11151D"/>
+                    <circle cx="55.2" cy="11.2" r="5.4" fill="#22C55E" stroke="#11151D" stroke-width="1.9"/>
+                </svg>
+            </div>
             <div class="content">
                 <div class="top-row">
                     <div class="status-row">
@@ -289,43 +302,16 @@
     <script type="module">
         const invoke = window.__TAURI__?.core?.invoke;
         const cardEl = document.getElementById('toast-card');
-        const avatarEl = document.getElementById('avatar');
         const titleEl = document.getElementById('game-title');
         const metaEl = document.getElementById('game-meta');
         const countdownEl = document.getElementById('countdown-label');
         const progressEl = document.getElementById('progress-fill');
         const dismissBtn = document.getElementById('dismiss-btn');
 
-        const AVATAR_HUES = [32, 198, 224, 268, 342, 166, 46, 14];
         let leaveTimer = null;
         let countdownInterval = null;
         let progressAnim = null;
         let revealed = false;
-
-        function getAvatarHue(seed) {
-            let hash = 0;
-            const str = String(seed || '');
-            for (let i = 0; i < str.length; i++) {
-                hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
-            }
-            return AVATAR_HUES[hash % AVATAR_HUES.length];
-        }
-
-        function getGameMonogram(name) {
-            const cleaned = String(name || '')
-                .trim()
-                .replace(/[^a-zA-Z0-9\s]/g, ' ')
-                .replace(/\s+/g, ' ');
-            if (!cleaned) return '?';
-            const rawWords = cleaned.split(' ').filter(Boolean);
-            const stopWords = /^(the|a|an|of|and|in|to|for|on|at)$/i;
-            const significant = rawWords.filter((w) => !stopWords.test(w));
-            const words = significant.length >= 2 ? significant : rawWords;
-            if (words.length >= 2) {
-                return (words[0][0] + words[1][0]).toUpperCase();
-            }
-            return words[0].slice(0, 2).toUpperCase();
-        }
 
         function formatLoggedTime(totalSecs) {
             const safe = Math.max(0, Math.floor(Number(totalSecs) || 0));
@@ -362,8 +348,6 @@
             titleEl.textContent = name || 'Game';
             const loggedStr = formatLoggedTime(total);
             metaEl.textContent = exe ? `${loggedStr} · ${exe}` : loggedStr;
-            avatarEl.textContent = getGameMonogram(name);
-            avatarEl.style.setProperty('--avatar-hue', String(getAvatarHue(name)));
 
             let remaining = secs;
             countdownEl.textContent = `${remaining}s`;

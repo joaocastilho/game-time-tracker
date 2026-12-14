@@ -9,8 +9,8 @@ use tauri::{
 };
 
 const TOAST_LABEL: &str = "toast";
-const TOAST_LOGICAL_WIDTH: f64 = 398.0;
-const TOAST_LOGICAL_HEIGHT: f64 = 128.0;
+const TOAST_LOGICAL_WIDTH: f64 = 416.0;
+const TOAST_LOGICAL_HEIGHT: f64 = 136.0;
 const TOAST_LOGICAL_MARGIN: f64 = 10.0;
 const TOAST_EXIT_BUFFER_MS: u64 = 300;
 const TOAST_REVEAL_FALLBACK_MS: u64 = 240;

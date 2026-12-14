@@ -9,7 +9,7 @@ const invoke =
 // ==========================================================================
 
 let runningProcesses = [];
-let view = { name: 'games', gameId: null, orphaned: false };
+let view = { name: 'games', gameId: null, orphaned: false, tab: 'overview' };
 let lastGames = [];
 let lastSessionsMap = {};
 let lastState = { active_sessions: {} };
@@ -24,6 +24,8 @@ let lastDataFingerprint = '';
 let searchQuery = '';
 let gameSort = localStorage.getItem('gtt-game-sort') || 'playtime';
 let sessionSort = localStorage.getItem('gtt-session-sort') || 'newest';
+let sessionRange = 'all'; // 'all' | '7d' | '30d'
+let selectedSessionDayKey = null; // null | 'YYYY-MM-DD'
 
 // Modal state
 let gameDialogMode = 'add'; // 'add' | 'edit'
@@ -41,7 +43,9 @@ let pendingToasts = [];
 
 const el = {
     srAnnouncer: document.getElementById('sr-announcer'),
+    appFavicon: document.getElementById('app-favicon'),
     brandHomeBtn: document.getElementById('brand-home-btn'),
+    brandIconSvg: document.getElementById('brand-icon-svg'),
     headerLiveStatus: document.getElementById('header-live-status'),
     headerLiveText: document.getElementById('header-live-text'),
     openDataBtn: document.getElementById('open-data-btn'),
@@ -71,9 +75,22 @@ const el = {
 
     sessionsView: document.getElementById('sessions-view'),
     backBtn: document.getElementById('back-btn'),
+    detailSectionTabs: document.getElementById('detail-section-tabs'),
+    tabOverviewBtn: document.getElementById('tab-overview-btn'),
+    tabSessionsBtn: document.getElementById('tab-sessions-btn'),
+    detailSessionsTabCount: document.getElementById('detail-sessions-tab-count'),
+    gameOverviewSection: document.getElementById('game-overview-section'),
+    gameSessionsSection: document.getElementById('game-sessions-section'),
+    openAllSessionsBtn: document.getElementById('open-all-sessions-btn'),
+    openAllSessionsLabel: document.getElementById('open-all-sessions-label'),
+    overviewRecentList: document.getElementById('overview-recent-list'),
+    sessionsGameStrip: document.getElementById('sessions-game-strip'),
+    sessionsContextTitle: document.getElementById('sessions-context-title'),
+    sessionsContextLive: document.getElementById('sessions-context-live'),
+    sessionsContextElapsed: document.getElementById('sessions-context-elapsed'),
+    sessionsContextTotal: document.getElementById('sessions-context-total'),
     detailEditGameBtn: document.getElementById('detail-edit-game-btn'),
     deleteOrphanedPageBtn: document.getElementById('delete-orphaned-page-btn'),
-    detailAvatar: document.getElementById('detail-avatar'),
     detailHero: document.querySelector('#sessions-view .detail-hero'),
     sessionsTitle: document.getElementById('sessions-title'),
     detailLiveIndicator: document.getElementById('detail-live-indicator'),
@@ -87,7 +104,11 @@ const el = {
     activeSessionBanner: document.getElementById('active-session-banner'),
     activeSessionStarted: document.getElementById('active-session-started'),
     activeSessionElapsed: document.getElementById('active-session-elapsed'),
+    sessionRangeGroup: document.getElementById('session-range-group'),
     sessionSortGroup: document.getElementById('session-sort-group'),
+    sessionsFilteredSummary: document.getElementById('sessions-filtered-summary'),
+    clearDayFilterBtn: document.getElementById('clear-day-filter-btn'),
+    dayFilterPillLabel: document.getElementById('day-filter-pill-label'),
     sessionsList: document.getElementById('sessions-list'),
     statusbarAlertsBtn: document.getElementById('statusbar-alerts-btn'),
     statusbarAlertsText: document.getElementById('statusbar-alerts-text'),
@@ -581,51 +602,79 @@ function formatRelativeLastPlayed(dateObj) {
     return dateObj.toLocaleDateString(undefined, opts);
 }
 
-function formatSessionTimeRange(startIso, endIso) {
+function formatSessionRangeParts(startIso, endIso) {
     const start = new Date(startIso);
     const timeOpts = { hour: 'numeric', minute: '2-digit' };
     const startTime = start.toLocaleTimeString(undefined, timeOpts);
 
     if (!endIso) {
-        return `${startTime} to Ongoing`;
+        return { startLabel: startTime, endLabel: 'Ongoing', crossesMidnight: false };
     }
 
     const end = new Date(endIso);
     const endTime = end.toLocaleTimeString(undefined, timeOpts);
 
     if (localDateKey(start) === localDateKey(end)) {
-        return `${startTime} to ${endTime}`;
+        return { startLabel: startTime, endLabel: endTime, crossesMidnight: false };
     }
 
     const endDate = end.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    return `${startTime} to ${endDate}, ${endTime}`;
+    return {
+        startLabel: startTime,
+        endLabel: `${endDate}, ${endTime}`,
+        crossesMidnight: true,
+    };
 }
 
-const AVATAR_HUES = [32, 198, 224, 268, 342, 166, 46, 14];
-
-function getAvatarHue(seed) {
-    let hash = 0;
-    const str = String(seed || '');
-    for (let i = 0; i < str.length; i++) {
-        hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
-    }
-    return AVATAR_HUES[hash % AVATAR_HUES.length];
+function getTimeOfDayLabel(dateObj) {
+    const h = dateObj.getHours();
+    if (h >= 5 && h < 12) return 'Morning';
+    if (h >= 12 && h < 17) return 'Afternoon';
+    if (h >= 17 && h < 22) return 'Evening';
+    return 'Late night';
 }
 
-function getGameMonogram(name) {
-    const cleaned = String(name || '')
-        .trim()
-        .replace(/[^a-zA-Z0-9\s]/g, ' ')
-        .replace(/\s+/g, ' ');
-    if (!cleaned) return '?';
-    const rawWords = cleaned.split(' ').filter(Boolean);
-    const stopWords = /^(the|a|an|of|and|in|to|for|on|at)$/i;
-    const significant = rawWords.filter((w) => !stopWords.test(w));
-    const words = significant.length >= 2 ? significant : rawWords;
-    if (words.length >= 2) {
-        return (words[0][0] + words[1][0]).toUpperCase();
+function buildDayTimelineHtml(startIso, endIso, isLongest) {
+    const start = new Date(startIso);
+    if (isNaN(start.getTime())) return '';
+    const startMins = start.getHours() * 60 + start.getMinutes() + start.getSeconds() / 60;
+    const startPct = Math.max(0, Math.min(99, (startMins / 1440) * 100));
+
+    let segsHtml = '';
+    const cls = isLongest ? 'day-timeline-seg is-longest' : 'day-timeline-seg';
+
+    if (!endIso) {
+        segsHtml = `<span class="${cls}" style="left:${startPct.toFixed(2)}%;width:4%"></span>`;
+    } else {
+        const end = new Date(endIso);
+        const durMins = Math.max(1, (end.getTime() - start.getTime()) / 60000);
+        if (localDateKey(start) === localDateKey(end)) {
+            const widthPct = Math.min(100 - startPct, Math.max(3.5, (durMins / 1440) * 100));
+            segsHtml = `<span class="${cls}" style="left:${startPct.toFixed(2)}%;width:${widthPct.toFixed(2)}%"></span>`;
+        } else {
+            // Spans midnight: show primary segment to midnight + softer continuation from 00:00
+            const firstW = Math.max(3.5, 100 - startPct);
+            const endMins = end.getHours() * 60 + end.getMinutes() + end.getSeconds() / 60;
+            const wrapW = Math.min(100, Math.max(3.5, (endMins / 1440) * 100));
+            segsHtml =
+                `<span class="${cls}" style="left:${startPct.toFixed(2)}%;width:${firstW.toFixed(2)}%"></span>` +
+                `<span class="${cls} is-wrap" style="left:0%;width:${wrapW.toFixed(2)}%"></span>`;
+        }
     }
-    return words[0].slice(0, 2).toUpperCase();
+
+    return `
+        <div class="session-timeline-col" aria-hidden="true">
+            <div class="day-timeline">
+                <span class="day-timeline-tick t-6"></span>
+                <span class="day-timeline-tick t-12"></span>
+                <span class="day-timeline-tick t-18"></span>
+                ${segsHtml}
+            </div>
+            <div class="day-timeline-axis tabular-nums">
+                <span>0h</span><span>12h</span><span>24h</span>
+            </div>
+        </div>
+    `;
 }
 
 function suggestNameFromExe(exe) {
@@ -739,7 +788,13 @@ function computeLast14DaysActivity(nowSecs, filterGameId = null) {
     return days;
 }
 
-function renderInteractiveSparkbar(containerEl, labelEl, totalEl, days) {
+function renderInteractiveSparkbar(
+    containerEl,
+    labelEl,
+    totalEl,
+    days,
+    { selectedKey = null, onDayClick = null } = {}
+) {
     const total14dSecs = days.reduce((acc, d) => acc + d.secs, 0);
     const maxDaySecs = Math.max(1, ...days.map((d) => d.secs));
     const defaultLabel = 'Last 14 days';
@@ -755,7 +810,14 @@ function renderInteractiveSparkbar(containerEl, labelEl, totalEl, days) {
                 ? 'Today'
                 : day.date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
             const valLabel = day.secs > 0 ? formatDurationCompact(day.secs) : 'No sessions';
-            const classes = [
+            const colClasses = [
+                'spark-col',
+                onDayClick && day.secs > 0 ? 'is-clickable' : '',
+                selectedKey && selectedKey === day.key ? 'is-selected' : '',
+            ]
+                .filter(Boolean)
+                .join(' ');
+            const barClasses = [
                 'spark-bar',
                 day.secs > 0 ? 'has-time' : '',
                 day.isToday ? 'is-today' : '',
@@ -763,7 +825,11 @@ function renderInteractiveSparkbar(containerEl, labelEl, totalEl, days) {
             ]
                 .filter(Boolean)
                 .join(' ');
-            return `<div class="spark-col" data-idx="${idx}" data-label="${escapeHtml(dateLabel)}" data-val="${escapeHtml(valLabel)}"><div class="${classes}" style="height:${pct}%"></div></div>`;
+            const titleAttr =
+                onDayClick && day.secs > 0
+                    ? ` title="Click to filter ${escapeHtml(dateLabel)}"`
+                    : '';
+            return `<div class="${colClasses}" data-idx="${idx}" data-key="${escapeHtml(day.key)}" data-has-time="${day.secs > 0 ? '1' : '0'}" data-label="${escapeHtml(dateLabel)}" data-val="${escapeHtml(valLabel)}"${titleAttr}><div class="${barClasses}" style="height:${pct}%"></div></div>`;
         })
         .join('');
 
@@ -777,6 +843,14 @@ function renderInteractiveSparkbar(containerEl, labelEl, totalEl, days) {
         labelEl.textContent = defaultLabel;
         totalEl.textContent = defaultTotal;
     };
+    containerEl.onclick = onDayClick
+        ? (e) => {
+              const col = e.target.closest?.('.spark-col');
+              if (!col || col.getAttribute('data-has-time') !== '1') return;
+              const key = col.getAttribute('data-key');
+              if (key) onDayClick(key, col.getAttribute('data-label') || key);
+          }
+        : null;
 }
 
 function computeFingerprint() {
@@ -789,6 +863,8 @@ function computeFingerprint() {
         searchQuery,
         gameSort,
         sessionSort,
+        sessionRange,
+        selectedSessionDayKey,
         games: lastGames,
         sessions: lastSessionsMap,
         orphaned: lastOrphaned,
@@ -800,14 +876,33 @@ function computeFingerprint() {
 // Rendering — Header, Overview, Games Library, Sessions Detail
 // ==========================================================================
 
+const FAVICON_IDLE_URI =
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='p' x1='0' y1='25' x2='0' y2='58' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23F8FAFC'/%3E%3Cstop offset='100%25' stop-color='%23CBD5E1'/%3E%3C/linearGradient%3E%3ClinearGradient id='a' x1='0' y1='6' x2='0' y2='14' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23FBBF24'/%3E%3Cstop offset='100%25' stop-color='%23F59E0B'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M24 12A18.8 18.8 0 0 1 40 12' fill='none' stroke='%2311151D' stroke-width='9.2' stroke-linecap='round'/%3E%3Cpath d='M24 12A18.8 18.8 0 0 1 40 12' fill='none' stroke='url(%23a)' stroke-width='6.2' stroke-linecap='round'/%3E%3Cpath d='M16.5 24.9H47.5C53.5 24.9 56.8 29 58.2 35L60.8 48.2C62 53.8 57.6 58.6 52 57.8C48.3 57.2 45.6 54.4 43.6 50.8C41 46.2 36.8 44.4 32 44.4C27.2 44.4 23 46.2 20.4 50.8C18.4 54.4 15.7 57.2 12 57.8C6.4 58.6 2 53.8 3.2 48.2L5.8 35C7.2 29 10.5 24.9 16.5 24.9Z' fill='url(%23p)' stroke='%2311151D' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M18.6 31.4V41M13.8 36.2H23.4' stroke='%2311151D' stroke-width='4.5' stroke-linecap='round'/%3E%3Ccircle cx='46.8' cy='32.6' r='4' fill='%23F59E0B'/%3E%3Ccircle cx='40' cy='39.2' r='3.6' fill='%2311151D'/%3E%3C/svg%3E";
+
+const FAVICON_LIVE_URI =
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='p' x1='0' y1='25' x2='0' y2='58' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23F8FAFC'/%3E%3Cstop offset='100%25' stop-color='%23CBD5E1'/%3E%3C/linearGradient%3E%3ClinearGradient id='a' x1='0' y1='6' x2='0' y2='14' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%234ADE80'/%3E%3Cstop offset='100%25' stop-color='%2322C55E'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M24 12A18.8 18.8 0 0 1 40 12' fill='none' stroke='%2311151D' stroke-width='9.2' stroke-linecap='round'/%3E%3Cpath d='M24 12A18.8 18.8 0 0 1 40 12' fill='none' stroke='url(%23a)' stroke-width='6.2' stroke-linecap='round'/%3E%3Cpath d='M16.5 24.9H47.5C53.5 24.9 56.8 29 58.2 35L60.8 48.2C62 53.8 57.6 58.6 52 57.8C48.3 57.2 45.6 54.4 43.6 50.8C41 46.2 36.8 44.4 32 44.4C27.2 44.4 23 46.2 20.4 50.8C18.4 54.4 15.7 57.2 12 57.8C6.4 58.6 2 53.8 3.2 48.2L5.8 35C7.2 29 10.5 24.9 16.5 24.9Z' fill='url(%23p)' stroke='%2311151D' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M18.6 31.4V41M13.8 36.2H23.4' stroke='%2311151D' stroke-width='4.5' stroke-linecap='round'/%3E%3Ccircle cx='46.8' cy='32.6' r='4' fill='%2322C55E'/%3E%3Ccircle cx='40' cy='39.2' r='3.6' fill='%2311151D'/%3E%3Ccircle cx='55.2' cy='11.2' r='5.4' fill='%2322C55E' stroke='%2311151D' stroke-width='1.9'/%3E%3C/svg%3E";
+
 function renderHeaderState() {
     const activeIds = Object.keys(lastState.active_sessions || {});
-    if (activeIds.length > 0) {
+    const isLive = activeIds.length > 0;
+    if (isLive) {
         el.headerLiveStatus.classList.remove('hidden');
         el.headerLiveText.textContent =
             activeIds.length === 1 ? 'Tracking 1 game' : `Tracking ${activeIds.length} games`;
     } else {
         el.headerLiveStatus.classList.add('hidden');
+    }
+
+    const brandUse = el.brandIconSvg?.querySelector('use');
+    const nextBrandRef = isLive ? '#ic-brand-live' : '#ic-brand';
+    if (brandUse && brandUse.getAttribute('href') !== nextBrandRef) {
+        brandUse.setAttribute('href', nextBrandRef);
+    }
+    if (el.appFavicon) {
+        const nextFav = isLive ? FAVICON_LIVE_URI : FAVICON_IDLE_URI;
+        if (el.appFavicon.getAttribute('href') !== nextFav) {
+            el.appFavicon.setAttribute('href', nextFav);
+        }
     }
 
     if (view.name === 'sessions' && !view.orphaned) {
@@ -906,7 +1001,7 @@ function renderGamesView() {
         el.gameList.innerHTML = `
             <div class="empty-panel">
                 <div class="empty-icon" aria-hidden="true">
-                    <svg width="24" height="24"><use href="#ic-brand"/></svg>
+                    <svg width="64" height="64"><use href="#ic-brand"/></svg>
                 </div>
                 <h2 class="empty-title">Track your first game</h2>
                 <p class="empty-desc">Add a game executable and the background tracker will automatically log every play session.</p>
@@ -973,8 +1068,6 @@ function renderGamesView() {
         html += `<div class="ledger-panel">`;
         html += filtered
             .map(({ game, metrics }) => {
-                const hue = getAvatarHue(game.id);
-                const monogram = getGameMonogram(game.name);
                 const sharePct =
                     metrics.totalSecs > 0
                         ? Math.max(4, Math.round((metrics.totalSecs / maxPlaytime) * 100))
@@ -998,7 +1091,6 @@ function renderGamesView() {
                 return `
                     <div class="game-row${metrics.isRunning ? ' is-running' : ''}" data-game-id="${escapeHtml(game.id)}">
                         <button type="button" class="game-row-main open-sessions-trigger" data-id="${escapeHtml(game.id)}">
-                            <span class="game-avatar${metrics.isRunning ? ' is-running' : ''}" style="--avatar-hue:${hue}" aria-hidden="true">${escapeHtml(monogram)}</span>
                             <span class="game-info">
                                 <span class="game-title-line">
                                     <span class="game-title" title="${escapeHtml(game.name)}">${escapeHtml(game.name)}</span>
@@ -1074,7 +1166,6 @@ function renderGamesView() {
                             return `
                                 <div class="game-row" data-game-id="${escapeHtml(gameId)}">
                                     <button type="button" class="game-row-main open-sessions-trigger" data-id="${escapeHtml(gameId)}" data-orphaned="1">
-                                        <span class="game-avatar is-orphaned" aria-hidden="true">${escapeHtml(getGameMonogram(gameId))}</span>
                                         <span class="game-info">
                                             <span class="game-title-line">
                                                 <span class="game-title is-orphaned">${escapeHtml(gameId)}</span>
@@ -1110,9 +1201,139 @@ function renderGamesView() {
     attachGamesEvents();
 }
 
+function syncDetailTabsUi() {
+    const isSessions = view.tab === 'sessions';
+    el.tabOverviewBtn?.classList.toggle('is-active', !isSessions);
+    el.tabOverviewBtn?.setAttribute('aria-selected', String(!isSessions));
+    el.tabSessionsBtn?.classList.toggle('is-active', isSessions);
+    el.tabSessionsBtn?.setAttribute('aria-selected', String(isSessions));
+    el.gameOverviewSection?.classList.toggle('hidden', isSessions);
+    el.gameSessionsSection?.classList.toggle('hidden', !isSessions);
+}
+
+function buildSessionRowHtml({ session, origIndex, startDate }, { readOnly, longestSecs, totalCount, includeDayPrefix = false }) {
+    const dur = Math.max(0, Number(session.duration_secs) || 0);
+    const highlightLongest = totalCount > 1 && longestSecs >= 60;
+    const isLongest = highlightLongest && dur === longestSecs;
+    const { startLabel, endLabel, crossesMidnight } = formatSessionRangeParts(
+        session.start,
+        session.end
+    );
+    const timeOfDay = isNaN(startDate.getTime()) ? '' : getTimeOfDayLabel(startDate);
+    const subParts = [];
+    if (includeDayPrefix && !isNaN(startDate.getTime())) {
+        subParts.push(escapeHtml(formatDayHeading(startDate)));
+    }
+    if (timeOfDay) subParts.push(escapeHtml(timeOfDay));
+    if (crossesMidnight) subParts.push('Overnight');
+    if (isLongest) {
+        subParts.push('<span class="session-submeta-highlight">Longest run</span>');
+    }
+
+    const fullTip = `${new Date(session.start).toLocaleString()} to ${
+        session.end ? new Date(session.end).toLocaleString() : 'Ongoing'
+    }`;
+    const timelineHtml = buildDayTimelineHtml(session.start, session.end, isLongest);
+
+    const mainContent = `
+        <span class="session-time-col">
+            <span class="session-range tabular-nums" title="${escapeHtml(fullTip)}">${escapeHtml(startLabel)}<span class="session-range-sep">→</span>${escapeHtml(endLabel)}</span>
+            <span class="session-submeta">${subParts.join(' · ')}</span>
+        </span>
+        ${timelineHtml}
+        <span class="session-duration-val tabular-nums">${formatDuration(dur)}</span>
+    `;
+
+    if (readOnly) {
+        return `
+            <div class="session-row" data-index="${origIndex}">
+                <div class="session-row-main">${mainContent}</div>
+            </div>
+        `;
+    }
+
+    return `
+        <div class="session-row" data-index="${origIndex}">
+            <button type="button" class="session-row-main edit-session-trigger" data-index="${origIndex}" title="Click to edit session">
+                ${mainContent}
+            </button>
+            <div class="session-row-actions">
+                <button type="button" class="row-icon-btn edit-session-btn" data-index="${origIndex}" title="Edit session" aria-label="Edit session">
+                    <svg width="15" height="15"><use href="#ic-edit"/></svg>
+                </button>
+                <button type="button" class="row-icon-btn danger delete-session-btn" data-index="${origIndex}" title="Delete session" aria-label="Delete session">
+                    <svg width="15" height="15"><use href="#ic-trash"/></svg>
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+function renderOverviewRecentSessions(sessions, { readOnly, longestSecs }) {
+    if (!el.overviewRecentList) return;
+    const totalCount = (sessions || []).length;
+
+    if (el.openAllSessionsBtn) {
+        el.openAllSessionsBtn.classList.toggle('hidden', totalCount === 0);
+        if (el.openAllSessionsLabel) {
+            el.openAllSessionsLabel.textContent =
+                totalCount === 1 ? 'View session history' : `View all ${totalCount} sessions`;
+        }
+    }
+
+    if (totalCount === 0) {
+        el.overviewRecentList.innerHTML = `
+            <div class="empty-panel">
+                <p class="empty-title">No sessions recorded yet</p>
+                <p class="empty-desc">${
+                    readOnly
+                        ? 'There are no saved sessions in this history.'
+                        : 'Launch the game to track automatically, or log a manual session.'
+                }</p>
+                ${
+                    readOnly
+                        ? ''
+                        : `<button type="button" id="overview-empty-log-session-btn" class="btn-primary">
+                               <svg width="15" height="15" aria-hidden="true"><use href="#ic-plus"/></svg>
+                               <span>Log session</span>
+                           </button>`
+                }
+            </div>
+        `;
+        document.getElementById('overview-empty-log-session-btn')?.addEventListener('click', () => {
+            openSessionDialog('add');
+        });
+        return;
+    }
+
+    const recent = sessions
+        .map((session, origIndex) => ({
+            session,
+            origIndex,
+            startDate: new Date(session.start),
+        }))
+        .sort((a, b) => b.startDate.getTime() - a.startDate.getTime())
+        .slice(0, 3);
+
+    const rowsHtml = recent
+        .map((item) =>
+            buildSessionRowHtml(item, {
+                readOnly,
+                longestSecs,
+                totalCount,
+                includeDayPrefix: true,
+            })
+        )
+        .join('');
+
+    el.overviewRecentList.innerHTML = `<div class="ledger-panel">${rowsHtml}</div>`;
+    attachSessionRowEvents(el.overviewRecentList);
+}
+
 function renderSessionsView() {
     const nowSecs = Math.floor(Date.now() / 1000);
     renderHeaderState();
+    syncDetailTabsUi();
 
     const { gameId, orphaned } = view;
 
@@ -1132,9 +1353,6 @@ function renderSessionsView() {
         }
         const avgSecs = list.length > 0 ? Math.round(totalSecs / list.length) : 0;
 
-        el.detailAvatar.className = 'game-avatar game-avatar-lg is-orphaned';
-        el.detailAvatar.style.removeProperty('--avatar-hue');
-        el.detailAvatar.textContent = getGameMonogram(gameId);
         el.detailHero?.classList.remove('is-live');
         el.sessionsTitle.textContent = gameId;
         el.detailLiveIndicator.classList.add('hidden');
@@ -1143,6 +1361,15 @@ function renderSessionsView() {
         el.detailEditGameBtn.classList.add('hidden');
         el.deleteOrphanedPageBtn.classList.remove('hidden');
         el.activeSessionBanner.classList.add('hidden');
+
+        if (el.detailSessionsTabCount) el.detailSessionsTabCount.textContent = String(list.length);
+        el.sessionsGameStrip?.classList.remove('is-live');
+        if (el.sessionsContextTitle) el.sessionsContextTitle.textContent = gameId;
+        el.sessionsContextLive?.classList.add('hidden');
+        if (el.sessionsContextTotal) {
+            el.sessionsContextTotal.removeAttribute('data-live-total');
+            el.sessionsContextTotal.textContent = formatDuration(totalSecs);
+        }
 
         el.sessionsTelemetry.innerHTML = `
             <div class="telemetry-cell">
@@ -1167,8 +1394,13 @@ function renderSessionsView() {
             el.detailActivitySparkbar,
             el.detail14dLabel,
             el.detail14dTotal,
-            computeLast14DaysActivity(nowSecs, gameId)
+            computeLast14DaysActivity(nowSecs, gameId),
+            {
+                selectedKey: selectedSessionDayKey,
+                onDayClick: toggleSessionDayFilter,
+            }
         );
+        renderOverviewRecentSessions(list, { readOnly: true, longestSecs: Math.max(1, longestSecs) });
         renderSessionsLedger(list, { readOnly: true, longestSecs: Math.max(1, longestSecs) });
         return;
     }
@@ -1180,11 +1412,7 @@ function renderSessionsView() {
     }
 
     const metrics = getGameMetrics(game, nowSecs);
-    const hue = getAvatarHue(game.id);
 
-    el.detailAvatar.className = `game-avatar game-avatar-lg${metrics.isRunning ? ' is-running' : ''}`;
-    el.detailAvatar.style.setProperty('--avatar-hue', String(hue));
-    el.detailAvatar.textContent = getGameMonogram(game.name);
     el.detailHero?.classList.toggle('is-live', metrics.isRunning);
     el.sessionsTitle.textContent = game.name;
     el.detailLiveIndicator.classList.toggle('hidden', !metrics.isRunning);
@@ -1192,6 +1420,22 @@ function renderSessionsView() {
     el.copyExecBtn.classList.remove('hidden');
     el.detailEditGameBtn.classList.remove('hidden');
     el.deleteOrphanedPageBtn.classList.add('hidden');
+
+    if (el.detailSessionsTabCount) {
+        el.detailSessionsTabCount.textContent = String(metrics.sessionCount);
+    }
+    el.sessionsGameStrip?.classList.toggle('is-live', metrics.isRunning);
+    if (el.sessionsContextTitle) el.sessionsContextTitle.textContent = game.name;
+    el.sessionsContextLive?.classList.toggle('hidden', !metrics.isRunning);
+    if (el.sessionsContextElapsed) {
+        el.sessionsContextElapsed.textContent = metrics.isRunning
+            ? `Tracking · ${formatDuration(metrics.liveElapsedSecs)}`
+            : 'Tracking';
+    }
+    if (el.sessionsContextTotal) {
+        el.sessionsContextTotal.setAttribute('data-live-total', game.id);
+        el.sessionsContextTotal.textContent = formatDuration(metrics.totalSecs);
+    }
 
     if (metrics.isRunning && metrics.activeSession) {
         const startedAt = new Date(metrics.activeSession.start).toLocaleTimeString(undefined, {
@@ -1228,16 +1472,49 @@ function renderSessionsView() {
         el.detailActivitySparkbar,
         el.detail14dLabel,
         el.detail14dTotal,
-        computeLast14DaysActivity(nowSecs, game.id)
+        computeLast14DaysActivity(nowSecs, game.id),
+        {
+            selectedKey: selectedSessionDayKey,
+            onDayClick: toggleSessionDayFilter,
+        }
     );
+    renderOverviewRecentSessions(metrics.sessions, {
+        readOnly: false,
+        longestSecs: Math.max(1, metrics.longestSecs),
+    });
     renderSessionsLedger(metrics.sessions, {
         readOnly: false,
         longestSecs: Math.max(1, metrics.longestSecs),
     });
 }
 
+function toggleSessionDayFilter(dayKey) {
+    selectedSessionDayKey = selectedSessionDayKey === dayKey ? null : dayKey;
+    if (selectedSessionDayKey && view.name === 'sessions') {
+        view.tab = 'sessions';
+    }
+    renderActiveView({ force: true });
+    if (view.tab === 'sessions') {
+        const scroller = document.getElementById('sessions-scroll');
+        if (scroller) scroller.scrollTop = 0;
+    }
+}
+
 function renderSessionsLedger(sessions, { readOnly, longestSecs }) {
-    if (!sessions || sessions.length === 0) {
+    const totalCount = (sessions || []).length;
+
+    // Sync day filter pill
+    if (selectedSessionDayKey) {
+        const [y, m, d] = selectedSessionDayKey.split('-').map(Number);
+        const pillDate = new Date(y, (m || 1) - 1, d || 1);
+        el.dayFilterPillLabel.textContent = formatDayHeading(pillDate);
+        el.clearDayFilterBtn.classList.remove('hidden');
+    } else {
+        el.clearDayFilterBtn.classList.add('hidden');
+    }
+
+    if (totalCount === 0) {
+        el.sessionsFilteredSummary.textContent = '';
         el.sessionsList.innerHTML = `
             <div class="empty-panel">
                 <p class="empty-title">No sessions recorded yet</p>
@@ -1263,12 +1540,61 @@ function renderSessionsLedger(sessions, { readOnly, longestSecs }) {
         return;
     }
 
-    // Pair every session with its original backend array index before sorting!
-    const indexed = sessions.map((s, origIndex) => ({
+    // Pair every session with its original backend array index before filtering/sorting
+    const nowMs = Date.now();
+    const rangeCutoffMs =
+        sessionRange === '7d'
+            ? nowMs - 7 * 86400000
+            : sessionRange === '30d'
+              ? nowMs - 30 * 86400000
+              : 0;
+
+    let indexed = sessions.map((s, origIndex) => ({
         session: s,
         origIndex,
         startDate: new Date(s.start),
     }));
+
+    if (selectedSessionDayKey) {
+        indexed = indexed.filter(
+            (item) =>
+                !isNaN(item.startDate.getTime()) &&
+                localDateKey(item.startDate) === selectedSessionDayKey
+        );
+    } else if (rangeCutoffMs > 0) {
+        indexed = indexed.filter(
+            (item) =>
+                !isNaN(item.startDate.getTime()) && item.startDate.getTime() >= rangeCutoffMs
+        );
+    }
+
+    const filteredSecs = indexed.reduce(
+        (acc, item) => acc + Math.max(0, Number(item.session.duration_secs) || 0),
+        0
+    );
+    if (selectedSessionDayKey || sessionRange !== 'all') {
+        el.sessionsFilteredSummary.textContent = `${indexed.length} of ${totalCount} · ${formatShortHours(filteredSecs)}`;
+    } else {
+        el.sessionsFilteredSummary.textContent = `${totalCount} ${totalCount === 1 ? 'session' : 'sessions'}`;
+    }
+
+    if (indexed.length === 0) {
+        el.sessionsList.innerHTML = `
+            <div class="empty-panel">
+                <p class="empty-title">No sessions in this timeframe</p>
+                <p class="empty-desc">Switch back to All to see your complete session history.</p>
+                <button type="button" id="reset-session-filters-btn" class="btn-secondary">Show all sessions</button>
+            </div>
+        `;
+        document.getElementById('reset-session-filters-btn')?.addEventListener('click', () => {
+            selectedSessionDayKey = null;
+            sessionRange = 'all';
+            const allRadio = el.sessionRangeGroup?.querySelector('input[value="all"]');
+            if (allRadio) allRadio.checked = true;
+            renderActiveView({ force: true });
+        });
+        return;
+    }
 
     indexed.sort((a, b) => {
         const diff = a.startDate.getTime() - b.startDate.getTime();
@@ -1282,10 +1608,14 @@ function renderSessionsLedger(sessions, { readOnly, longestSecs }) {
         const key = isNaN(item.startDate.getTime()) ? 'unknown' : localDateKey(item.startDate);
         let group = groupMap.get(key);
         if (!group) {
+            const weekday =
+                key === 'unknown'
+                    ? ''
+                    : item.startDate.toLocaleDateString(undefined, { weekday: 'long' });
             group = {
                 key,
-                label:
-                    key === 'unknown' ? 'Unknown date' : formatDayHeading(item.startDate),
+                label: key === 'unknown' ? 'Unknown date' : formatDayHeading(item.startDate),
+                weekday,
                 items: [],
                 totalSecs: 0,
             };
@@ -1301,48 +1631,22 @@ function renderSessionsLedger(sessions, { readOnly, longestSecs }) {
             const countLabel =
                 group.items.length === 1 ? '1 session' : `${group.items.length} sessions`;
             const rowsHtml = group.items
-                .map(({ session, origIndex }) => {
-                    const dur = Math.max(0, Number(session.duration_secs) || 0);
-                    const pct = dur > 0 ? Math.max(4, Math.round((dur / longestSecs) * 100)) : 0;
-                    const rangeText = formatSessionTimeRange(session.start, session.end);
-                    const fullTip = `${new Date(session.start).toLocaleString()} to ${
-                        session.end ? new Date(session.end).toLocaleString() : 'Ongoing'
-                    }`;
-
-                    const actionsHtml = readOnly
-                        ? ''
-                        : `
-                            <div class="session-row-actions">
-                                <button type="button" class="row-icon-btn edit-session-btn" data-index="${origIndex}" title="Edit session" aria-label="Edit session">
-                                    <svg width="15" height="15"><use href="#ic-edit"/></svg>
-                                </button>
-                                <button type="button" class="row-icon-btn danger delete-session-btn" data-index="${origIndex}" title="Delete session" aria-label="Delete session">
-                                    <svg width="15" height="15"><use href="#ic-trash"/></svg>
-                                </button>
-                            </div>
-                        `;
-
-                    return `
-                        <div class="session-row" data-index="${origIndex}">
-                            <div class="session-time-col">
-                                <span class="session-range tabular-nums" title="${escapeHtml(fullTip)}">${escapeHtml(rangeText)}</span>
-                            </div>
-                            <div class="session-duration-col">
-                                <span class="session-bar-track" aria-hidden="true">
-                                    <span class="session-bar-fill" style="width:${pct}%"></span>
-                                </span>
-                                <span class="session-duration-val tabular-nums">${formatDuration(dur)}</span>
-                            </div>
-                            ${actionsHtml}
-                        </div>
-                    `;
-                })
+                .map((item) =>
+                    buildSessionRowHtml(item, {
+                        readOnly,
+                        longestSecs,
+                        totalCount,
+                    })
+                )
                 .join('');
 
             return `
                 <section class="session-day-group">
                     <div class="session-day-header">
-                        <span class="session-day-label">${escapeHtml(group.label)}</span>
+                        <span class="session-day-main">
+                            <span class="session-day-label">${escapeHtml(group.label)}</span>
+                            ${group.weekday ? `<span class="session-day-weekday">${escapeHtml(group.weekday)}</span>` : ''}
+                        </span>
                         <span class="session-day-subtotal tabular-nums">${countLabel} · ${formatDurationCompact(group.totalSecs)}</span>
                     </div>
                     <div class="ledger-panel">${rowsHtml}</div>
@@ -1351,7 +1655,7 @@ function renderSessionsLedger(sessions, { readOnly, longestSecs }) {
         })
         .join('');
 
-    attachSessionsListEvents();
+    attachSessionRowEvents(el.sessionsList);
 }
 
 function updateLiveTimersOnly() {
@@ -1388,6 +1692,9 @@ function updateLiveTimersOnly() {
         });
         if (view.name === 'sessions' && !view.orphaned && view.gameId === game.id) {
             el.activeSessionElapsed.textContent = formatDuration(m.liveElapsedSecs);
+            if (el.sessionsContextElapsed) {
+                el.sessionsContextElapsed.textContent = `Tracking · ${formatDuration(m.liveElapsedSecs)}`;
+            }
         }
     }
 }
@@ -1415,15 +1722,39 @@ function renderActiveView({ force = false } = {}) {
 // Navigation
 // ==========================================================================
 
-function openSessions(gameId, orphaned = false) {
-    view = { name: 'sessions', gameId, orphaned: Boolean(orphaned) };
+function setDetailTab(tab) {
+    if (view.name !== 'sessions') return;
+    const nextTab = tab === 'sessions' ? 'sessions' : 'overview';
+    if (view.tab === nextTab) return;
+    view = { ...view, tab: nextTab };
+    syncDetailTabsUi();
+    if (nextTab === 'sessions') {
+        const scroller = document.getElementById('sessions-scroll');
+        if (scroller) scroller.scrollTop = 0;
+    } else if (el.gameOverviewSection) {
+        el.gameOverviewSection.scrollTop = 0;
+    }
+}
+
+function openSessions(gameId, orphaned = false, tab = 'overview') {
+    sessionRange = 'all';
+    selectedSessionDayKey = null;
+    const allRadio = el.sessionRangeGroup?.querySelector('input[value="all"]');
+    if (allRadio) allRadio.checked = true;
+    view = {
+        name: 'sessions',
+        gameId,
+        orphaned: Boolean(orphaned),
+        tab: tab === 'sessions' ? 'sessions' : 'overview',
+    };
     renderActiveView({ force: true });
     const scroller = document.getElementById('sessions-scroll');
     if (scroller) scroller.scrollTop = 0;
+    if (el.gameOverviewSection) el.gameOverviewSection.scrollTop = 0;
 }
 
 function goBackToGames() {
-    view = { name: 'games', gameId: null, orphaned: false };
+    view = { name: 'games', gameId: null, orphaned: false, tab: 'overview' };
     renderActiveView({ force: true });
 }
 
@@ -1509,15 +1840,17 @@ function attachGamesEvents() {
     });
 }
 
-function attachSessionsListEvents() {
-    el.sessionsList.querySelectorAll('.edit-session-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
+function attachSessionRowEvents(container) {
+    if (!container) return;
+    container.querySelectorAll('.edit-session-trigger, .edit-session-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
             const idx = parseInt(btn.getAttribute('data-index') || '-1', 10);
             if (idx >= 0) openSessionDialog('edit', idx);
         });
     });
 
-    el.sessionsList.querySelectorAll('.delete-session-btn').forEach((btn) => {
+    container.querySelectorAll('.delete-session-btn').forEach((btn) => {
         btn.addEventListener('click', async () => {
             const idx = parseInt(btn.getAttribute('data-index') || '-1', 10);
             if (idx < 0) return;
@@ -2158,6 +2491,19 @@ el.gameSortGroup.addEventListener('change', (e) => {
     }
 });
 
+el.sessionRangeGroup?.addEventListener('change', (e) => {
+    if (e.target instanceof HTMLInputElement && e.target.name === 'session-range') {
+        sessionRange = e.target.value;
+        selectedSessionDayKey = null;
+        renderActiveView({ force: true });
+    }
+});
+
+el.clearDayFilterBtn?.addEventListener('click', () => {
+    selectedSessionDayKey = null;
+    renderActiveView({ force: true });
+});
+
 el.sessionSortGroup.addEventListener('change', (e) => {
     if (e.target instanceof HTMLInputElement && e.target.name === 'session-sort') {
         sessionSort = e.target.value;
@@ -2171,6 +2517,16 @@ el.brandHomeBtn.addEventListener('click', () => {
 });
 
 el.backBtn.addEventListener('click', goBackToGames);
+
+el.detailSectionTabs?.addEventListener('click', (e) => {
+    const tabBtn = e.target.closest?.('.detail-tab');
+    const tab = tabBtn?.getAttribute('data-tab');
+    if (tab) setDetailTab(tab);
+});
+
+el.openAllSessionsBtn?.addEventListener('click', () => {
+    setDetailTab('sessions');
+});
 
 el.headerPrimaryBtn.addEventListener('click', () => {
     if (view.name === 'sessions' && !view.orphaned) {
@@ -2289,16 +2645,13 @@ function syncSettingsDurationUI() {
         sample = best;
         sampleTotal = bestSecs;
     }
-    const previewAvatar = el.settingsDialog.querySelector('.preview-avatar');
     if (sample) {
         el.inlinePreviewGame.textContent = sample.name;
         const logged = sampleTotal >= 60 ? `${formatShortHours(sampleTotal)} logged` : 'First session';
         el.inlinePreviewMeta.textContent = `${logged} · ${sample.executable}`;
-        if (previewAvatar) previewAvatar.textContent = getGameMonogram(sample.name);
     } else {
         el.inlinePreviewGame.textContent = 'Elden Ring';
         el.inlinePreviewMeta.textContent = '4h 12m logged · eldenring.exe';
-        if (previewAvatar) previewAvatar.textContent = 'ER';
     }
 
     el.settingsDialog.querySelectorAll('.notify-preset-btn').forEach((btn) => {
@@ -2450,6 +2803,12 @@ document.addEventListener('keydown', (e) => {
     } else if (e.key === ',') {
         e.preventDefault();
         openSettingsDialog();
+    } else if (e.key === '1' && view.name === 'sessions') {
+        e.preventDefault();
+        setDetailTab('overview');
+    } else if (e.key === '2' && view.name === 'sessions') {
+        e.preventDefault();
+        setDetailTab('sessions');
     }
 });
 
