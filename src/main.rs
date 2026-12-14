@@ -1017,6 +1017,11 @@ fn main() {
             let idle_tray_icon = icon::tray_icon_for_state(icon::TrayIconState::Idle);
             let tracking_tray_icon = icon::tray_icon_for_state(icon::TrayIconState::Tracking);
 
+            // Keep the main window titlebar/taskbar icon in exact color sync with the tray icon
+            if let Some(main_win) = app.get_webview_window("main") {
+                let _ = main_win.set_icon(idle_tray_icon.clone());
+            }
+
             let tray = TrayIconBuilder::new()
                 .menu(&menu)
                 .tooltip("Game Time Tracker (Idle)")
@@ -1096,8 +1101,9 @@ fn main() {
                 }
             });
 
-            // Update tray tooltip and live icon state based on active count
+            // Update tray tooltip, live tray icon, and main window icon based on active count
             let tray_handle = tray.clone();
+            let icon_app_handle = app.handle().clone();
             let should_stop_tooltip = should_stop.clone();
             std::thread::spawn(move || {
                 let mut last_count = usize::MAX;
@@ -1125,7 +1131,10 @@ fn main() {
                             } else {
                                 idle_tray_icon.clone()
                             };
-                            let _ = tray_handle.set_icon(Some(next_icon));
+                            let _ = tray_handle.set_icon(Some(next_icon.clone()));
+                            if let Some(main_win) = icon_app_handle.get_webview_window("main") {
+                                let _ = main_win.set_icon(next_icon);
+                            }
                         }
                     }
                 }

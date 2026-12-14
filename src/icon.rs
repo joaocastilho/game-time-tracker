@@ -61,16 +61,17 @@ fn smin(a: f32, b: f32, k: f32) -> f32 {
     a.min(b) - h * h * k * 0.25
 }
 
-/// Signed distance to a sculpted minimalist modern gamepad silhouette in 64×64 space.
+/// Signed distance to a bold, full-bleed minimalist gamepad silhouette in 64×64 space
+/// (sized to read crisply even at 16×16 in the Windows system tray with no background box).
 fn sd_controller(x: f32, y: f32) -> f32 {
     // Central body connecting both sides
-    let bridge = sd_rounded_box(x, y, 32.0, 32.5, 16.5, 9.0, 7.5);
+    let bridge = sd_rounded_box(x, y, 32.0, 36.5, 21.8, 11.6, 9.5);
     // Left and right ergonomic grips angled slightly outward
-    let left_grip = sd_capsule(x, y, 18.8, 30.5, 14.8, 43.2, 6.2);
-    let right_grip = sd_capsule(x, y, 45.2, 30.5, 49.2, 43.2, 6.2);
-    let body = smin(bridge, left_grip.min(right_grip), 4.0);
+    let left_grip = sd_capsule(x, y, 15.2, 34.5, 11.0, 50.4, 7.8);
+    let right_grip = sd_capsule(x, y, 48.8, 34.5, 53.0, 50.4, 7.8);
+    let body = smin(bridge, left_grip.min(right_grip), 5.0);
     // Subtle concave underside arch between grips
-    let arch_cut = sd_circle(x, y, 32.0, 48.6, 10.4);
+    let arch_cut = sd_circle(x, y, 32.0, 58.2, 13.8);
     body.max(-arch_cut)
 }
 
@@ -99,23 +100,14 @@ fn sd_top_arc(
 }
 
 /// Evaluate exact color at coordinates `(x, y)` in canonical `0.0..64.0` space.
+/// Renders a transparent-background, edge-to-edge Pulse Controller with a crisp
+/// dark outline so it stays legible on both dark and light taskbars/titlebars.
 fn sample_pulse_controller(x: f32, y: f32, state: TrayIconState) -> Rgba {
     let is_live = state == TrayIconState::Tracking;
 
-    let bg_fill = Rgba::from_u8(17, 21, 29, 255); // #11151D obsidian
-    let bg_sheen = if is_live {
-        Rgba::from_u8(34, 197, 94, 42)
-    } else {
-        Rgba::from_u8(245, 158, 11, 34)
-    };
-    let border_col = if is_live {
-        Rgba::from_u8(34, 197, 94, 165)
-    } else {
-        Rgba::from_u8(255, 255, 255, 48)
-    };
-    let pad_fill = Rgba::from_u8(241, 245, 249, 255); // #F1F5F9 crisp silver-white
-    let pad_shade = Rgba::from_u8(203, 213, 225, 255); // subtle lower bevel
-    let cutout_dark = Rgba::from_u8(17, 21, 29, 255);
+    let outline_dark = Rgba::from_u8(17, 21, 29, 255); // #11151D obsidian contour & cutouts
+    let pad_fill = Rgba::from_u8(248, 250, 252, 255); // #F8FAFC crisp bright silver-white
+    let pad_shade = Rgba::from_u8(203, 213, 225, 255); // #CBD5E1 subtle lower bevel
     let accent_primary = if is_live {
         Rgba::from_u8(34, 197, 94, 255) // #22C55E emerald
     } else {
@@ -129,67 +121,65 @@ fn sample_pulse_controller(x: f32, y: f32, state: TrayIconState) -> Rgba {
 
     let mut col = Rgba::TRANSPARENT;
 
-    // 1. Rounded squircle container
-    let d_bg = sd_rounded_box(x, y, 32.0, 32.0, 29.2, 29.2, 14.5);
-    if d_bg <= 0.0 {
-        col = bg_fill;
-        // Subtle radial ambient glow from top-center
-        let glow_dist = (x - 32.0).hypot(y - 12.0) / 36.0;
-        if glow_dist < 1.0 {
-            let falloff = (1.0 - glow_dist).powi(2);
-            let sheen = Rgba(bg_sheen.0, bg_sheen.1, bg_sheen.2, bg_sheen.3 * falloff);
-            col = sheen.over(col);
-        }
-        // Crisp inner rim border
-        if d_bg > -2.0 {
-            col = border_col.over(col);
+    // 1. Bold top chronometer pulse arc above the controller
+    let d_arc = sd_top_arc(x, y, 32.0, 29.0, 18.8, 0.44, 3.1);
+    if d_arc <= 1.5 {
+        if d_arc <= 0.0 {
+            let t = ((y - 6.8) / 6.8).clamp(0.0, 1.0);
+            let arc_col = Rgba(
+                accent_bright.0 + (accent_primary.0 - accent_bright.0) * t,
+                accent_bright.1 + (accent_primary.1 - accent_bright.1) * t,
+                accent_bright.2 + (accent_primary.2 - accent_bright.2) * t,
+                1.0,
+            );
+            col = arc_col.over(col);
+        } else {
+            col = outline_dark.over(col);
         }
     }
 
-    // 2. Top chronometer pulse arc above the controller
-    let d_arc = sd_top_arc(x, y, 32.0, 27.5, 13.8, 0.46, 2.05);
-    if d_arc <= 0.0 {
-        col = accent_bright.over(col);
-    }
-
-    // 3. Sculpted gamepad silhouette
+    // 2. Sculpted full-bleed gamepad silhouette with crisp obsidian contour
     let d_pad = sd_controller(x, y);
-    if d_pad <= 0.0 {
-        // Gentle vertical shading from top crisp white to subtle silver on lower grips
-        let t = ((y - 23.0) / 26.0).clamp(0.0, 1.0);
-        let body = Rgba(
-            pad_fill.0 + (pad_shade.0 - pad_fill.0) * t * 0.65,
-            pad_fill.1 + (pad_shade.1 - pad_fill.1) * t * 0.65,
-            pad_fill.2 + (pad_shade.2 - pad_fill.2) * t * 0.65,
-            1.0,
-        );
-        col = body.over(col);
+    if d_pad <= 2.2 {
+        if d_pad <= 0.0 {
+            // Gentle vertical shading from top bright white to subtle silver on lower grips
+            let t = ((y - 25.0) / 33.0).clamp(0.0, 1.0);
+            let body = Rgba(
+                pad_fill.0 + (pad_shade.0 - pad_fill.0) * t * 0.72,
+                pad_fill.1 + (pad_shade.1 - pad_fill.1) * t * 0.72,
+                pad_fill.2 + (pad_shade.2 - pad_fill.2) * t * 0.72,
+                1.0,
+            );
+            col = body.over(col);
 
-        // Left D-pad cross cutout
-        let dpad_v = sd_capsule(x, y, 21.6, 28.4, 21.6, 35.6, 1.65);
-        let dpad_h = sd_capsule(x, y, 18.0, 32.0, 25.2, 32.0, 1.65);
-        if dpad_v.min(dpad_h) <= 0.0 {
-            col = cutout_dark.over(col);
-        }
+            // Left D-pad cross cutout
+            let dpad_v = sd_capsule(x, y, 18.6, 31.4, 18.6, 41.0, 2.25);
+            let dpad_h = sd_capsule(x, y, 13.8, 36.2, 23.4, 36.2, 2.25);
+            if dpad_v.min(dpad_h) <= 0.0 {
+                col = outline_dark.over(col);
+            }
 
-        // Right action buttons: top-right accent + bottom-left dark
-        let btn_accent = sd_circle(x, y, 44.2, 29.4, 2.85);
-        let btn_dark = sd_circle(x, y, 39.2, 34.4, 2.65);
-        if btn_accent <= 0.0 {
-            col = accent_primary.over(col);
-        } else if btn_dark <= 0.0 {
-            col = cutout_dark.over(col);
+            // Right action buttons: top-right accent + bottom-left dark
+            let btn_accent = sd_circle(x, y, 46.8, 32.6, 4.0);
+            let btn_dark = sd_circle(x, y, 40.0, 39.2, 3.6);
+            if btn_accent <= 0.0 {
+                col = accent_primary.over(col);
+            } else if btn_dark <= 0.0 {
+                col = outline_dark.over(col);
+            }
+        } else {
+            col = outline_dark.over(col);
         }
     }
 
-    // 4. Live emerald indicator beacon in top-right when actively tracking
+    // 3. Live emerald indicator beacon in top-right when actively tracking
     if is_live {
-        let d_halo = sd_circle(x, y, 52.0, 12.5, 8.2);
-        let d_dot = sd_circle(x, y, 52.0, 12.5, 5.5);
+        let d_rim = sd_circle(x, y, 55.2, 11.2, 7.2);
+        let d_dot = sd_circle(x, y, 55.2, 11.2, 5.4);
         if d_dot <= 0.0 {
             col = Rgba::from_u8(34, 197, 94, 255);
-        } else if d_halo <= 0.0 {
-            col = bg_fill;
+        } else if d_rim <= 0.0 {
+            col = outline_dark.over(col);
         }
     }
 
@@ -265,18 +255,77 @@ pub fn icon_png() -> Vec<u8> {
     icon_png_sized(32, TrayIconState::Idle)
 }
 
-/// Build a multi-resolution Windows `.ico` binary (PNG-encoded entries) containing
-/// `sizes` (e.g. `[16, 32, 48, 64, 128, 256]`) for razor-sharp rendering everywhere.
+/// Encode a square `size×size` RGBA buffer as a 32-bit BGRA Windows DIB
+/// (`BITMAPINFOHEADER` + bottom-up BGRA XOR pixels + 1-bpp AND mask) for `.ico`
+/// entries smaller than 256×256. Every Windows API (Win32, Explorer, GDI+)
+/// decodes DIB entries natively, whereas PNG entries below 256px can fail in
+/// GDI+ / `System.Drawing.Icon`.
+fn encode_ico_dib(size: u32, rgba: &[u8]) -> Vec<u8> {
+    let xor_len = (size * size * 4) as usize;
+    let and_row_bytes = ((size.div_ceil(32)) * 4) as usize;
+    let and_len = and_row_bytes * size as usize;
+    let mut dib = Vec::with_capacity(40 + xor_len + and_len);
+
+    // BITMAPINFOHEADER (40 bytes)
+    dib.extend_from_slice(&40u32.to_le_bytes()); // biSize
+    dib.extend_from_slice(&(size as i32).to_le_bytes()); // biWidth
+    dib.extend_from_slice(&((size * 2) as i32).to_le_bytes()); // biHeight (XOR + AND)
+    dib.extend_from_slice(&1u16.to_le_bytes()); // biPlanes
+    dib.extend_from_slice(&32u16.to_le_bytes()); // biBitCount (32-bit BGRA)
+    dib.extend_from_slice(&0u32.to_le_bytes()); // biCompression (BI_RGB)
+    dib.extend_from_slice(&((xor_len + and_len) as u32).to_le_bytes()); // biSizeImage
+    dib.extend_from_slice(&0i32.to_le_bytes()); // biXPelsPerMeter
+    dib.extend_from_slice(&0i32.to_le_bytes()); // biYPelsPerMeter
+    dib.extend_from_slice(&0u32.to_le_bytes()); // biClrUsed
+    dib.extend_from_slice(&0u32.to_le_bytes()); // biClrImportant
+
+    // XOR bitmap: bottom-up BGRA rows
+    for y in (0..size).rev() {
+        for x in 0..size {
+            let idx = ((y * size + x) * 4) as usize;
+            dib.push(rgba[idx + 2]); // B
+            dib.push(rgba[idx + 1]); // G
+            dib.push(rgba[idx]); // R
+            dib.push(rgba[idx + 3]); // A
+        }
+    }
+
+    // AND mask: bottom-up 1-bpp rows padded to 4-byte boundaries (1 = transparent)
+    for y in (0..size).rev() {
+        let mut row = vec![0u8; and_row_bytes];
+        for x in 0..size {
+            let idx = ((y * size + x) * 4) as usize;
+            if rgba[idx + 3] == 0 {
+                row[(x / 8) as usize] |= 0x80 >> (x % 8);
+            }
+        }
+        dib.extend_from_slice(&row);
+    }
+
+    dib
+}
+
+/// Build a multi-resolution Windows `.ico` binary containing `sizes`
+/// (e.g. `[16, 32, 48, 64, 128, 256]`) for razor-sharp rendering everywhere.
+/// Sizes `< 256` use standard 32-bit BGRA DIB payloads; `256` uses PNG.
 pub fn icon_ico_multi(sizes: &[u32], state: TrayIconState) -> Vec<u8> {
-    let pngs: Vec<(u32, Vec<u8>)> = sizes
+    let entries: Vec<(u32, Vec<u8>)> = sizes
         .iter()
         .copied()
-        .map(|sz| (sz, icon_png_sized(sz, state)))
+        .map(|sz| {
+            let payload = if sz >= 256 {
+                icon_png_sized(sz, state)
+            } else {
+                let rgba = render_icon_rgba(sz, state);
+                encode_ico_dib(sz, &rgba)
+            };
+            (sz, payload)
+        })
         .collect();
 
-    let count = pngs.len() as u16;
-    let header_size = 6 + (16 * pngs.len());
-    let total_size = header_size + pngs.iter().map(|(_, p)| p.len()).sum::<usize>();
+    let count = entries.len() as u16;
+    let header_size = 6 + (16 * entries.len());
+    let total_size = header_size + entries.iter().map(|(_, p)| p.len()).sum::<usize>();
     let mut out = Vec::with_capacity(total_size);
 
     // ICONDIR header: reserved (0), type (1 = ICO), count
@@ -285,7 +334,7 @@ pub fn icon_ico_multi(sizes: &[u32], state: TrayIconState) -> Vec<u8> {
     out.extend_from_slice(&count.to_le_bytes());
 
     let mut offset = header_size as u32;
-    for (sz, png) in &pngs {
+    for (sz, payload) in &entries {
         let dim = if *sz >= 256 { 0u8 } else { *sz as u8 };
         out.push(dim); // width (0 means 256)
         out.push(dim); // height
@@ -293,13 +342,13 @@ pub fn icon_ico_multi(sizes: &[u32], state: TrayIconState) -> Vec<u8> {
         out.push(0); // reserved
         out.extend_from_slice(&1u16.to_le_bytes()); // color planes
         out.extend_from_slice(&32u16.to_le_bytes()); // bits per pixel
-        out.extend_from_slice(&(png.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
         out.extend_from_slice(&offset.to_le_bytes());
-        offset += png.len() as u32;
+        offset += payload.len() as u32;
     }
 
-    for (_, png) in &pngs {
-        out.extend_from_slice(png);
+    for (_, payload) in &entries {
+        out.extend_from_slice(payload);
     }
 
     out
@@ -362,6 +411,40 @@ mod tests {
         assert!(ico.len() > 64);
         assert_eq!(&ico[0..4], &[0, 0, 1, 0]);
         assert_eq!(u16::from_le_bytes([ico[4], ico[5]]), 4);
+
+        // First 3 entries (16, 32, 64) must be 32-bit DIBs starting with BITMAPINFOHEADER (size 40)
+        for idx in 0..3 {
+            let dir = 6 + idx * 16;
+            let offset =
+                u32::from_le_bytes([ico[dir + 12], ico[dir + 13], ico[dir + 14], ico[dir + 15]])
+                    as usize;
+            assert_eq!(
+                u32::from_le_bytes([
+                    ico[offset],
+                    ico[offset + 1],
+                    ico[offset + 2],
+                    ico[offset + 3]
+                ]),
+                40,
+                "entry {} must start with 40-byte BITMAPINFOHEADER",
+                idx
+            );
+        }
+
+        // 4th entry (256) must be PNG-encoded
+        let dir256 = 6 + 3 * 16;
+        assert_eq!(ico[dir256], 0); // 0 denotes 256px
+        let off256 = u32::from_le_bytes([
+            ico[dir256 + 12],
+            ico[dir256 + 13],
+            ico[dir256 + 14],
+            ico[dir256 + 15],
+        ]) as usize;
+        assert_eq!(
+            &ico[off256..off256 + 8],
+            &[137u8, 80, 78, 71, 13, 10, 26, 10],
+            "256px ICO entry must be PNG-encoded"
+        );
     }
 
     /// Run with `cargo test generate_project_icon_assets -- --ignored` to regenerate
