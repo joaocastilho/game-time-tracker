@@ -505,6 +505,11 @@ select {
     color: var(--danger-text);
 }
 
+.row-icon-btn.accent:hover {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+}
+
 .text-input,
 .select-input {
     height: 40px;
@@ -1058,6 +1063,95 @@ select {
     background-color: var(--live);
 }
 
+.playtime-bar-fill.is-archived {
+    background-color: var(--text-muted);
+    opacity: 0.55;
+}
+
+.game-row.is-archived .game-title,
+.game-row.is-archived .game-total-time {
+    color: var(--text-secondary);
+}
+
+.archived-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-strong);
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+    font-weight: 550;
+    line-height: 1;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.archived-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.archived-section-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 6px;
+    margin: -4px -2px 0;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+    transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.archived-section-toggle::-webkit-details-marker {
+    display: none;
+}
+
+.archived-section-toggle:hover {
+    background-color: var(--bg-subtle);
+}
+
+.archived-toggle-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.archived-chevron {
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    transition: transform var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.archived-section[open] .archived-chevron {
+    transform: rotate(90deg);
+    color: var(--text-primary);
+}
+
+.archived-count-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1;
+}
+
 .game-row-actions {
     display: flex;
     align-items: center;
@@ -1336,6 +1430,10 @@ select {
 .detail-hero.is-live {
     background-image: var(--overview-sheen-live);
     border-color: var(--live-border);
+}
+
+.detail-hero.is-archived {
+    background-image: none;
 }
 
 .detail-identity {

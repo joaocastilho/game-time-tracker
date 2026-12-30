@@ -26,6 +26,7 @@ let gameSort = localStorage.getItem('gtt-game-sort') || 'playtime';
 let sessionSort = localStorage.getItem('gtt-session-sort') || 'newest';
 let sessionRange = 'all'; // 'all' | '7d' | '30d'
 let selectedSessionDayKey = null; // null | 'YYYY-MM-DD'
+let archivedSectionOpen = localStorage.getItem('gtt-archived-open') !== 'false';
 
 // Modal state
 let gameDialogMode = 'add'; // 'add' | 'edit'
@@ -88,12 +89,17 @@ const el = {
     sessionsContextTitle: document.getElementById('sessions-context-title'),
     sessionsContextLive: document.getElementById('sessions-context-live'),
     sessionsContextElapsed: document.getElementById('sessions-context-elapsed'),
+    sessionsContextArchived: document.getElementById('sessions-context-archived'),
     sessionsContextTotal: document.getElementById('sessions-context-total'),
+    detailArchiveGameBtn: document.getElementById('detail-archive-game-btn'),
+    detailArchiveIconSvg: document.getElementById('detail-archive-icon-svg'),
+    detailArchiveLabel: document.getElementById('detail-archive-label'),
     detailEditGameBtn: document.getElementById('detail-edit-game-btn'),
     deleteOrphanedPageBtn: document.getElementById('delete-orphaned-page-btn'),
     detailHero: document.querySelector('#sessions-view .detail-hero'),
     sessionsTitle: document.getElementById('sessions-title'),
     detailLiveIndicator: document.getElementById('detail-live-indicator'),
+    detailArchivedIndicator: document.getElementById('detail-archived-indicator'),
     detailExecRow: document.getElementById('detail-exec-row'),
     detailExecText: document.getElementById('detail-exec-text'),
     copyExecBtn: document.getElementById('copy-exec-btn'),
@@ -710,7 +716,9 @@ function getGameMetrics(game, nowSecs) {
         if (!isNaN(ts) && ts > lastPlayedMs) lastPlayedMs = ts;
     }
 
-    const activeSession = (lastState.active_sessions || {})[game.id] || null;
+    const activeSession = game.archived
+        ? null
+        : (lastState.active_sessions || {})[game.id] || null;
     let liveElapsedSecs = 0;
     if (activeSession) {
         const startSecs = new Date(activeSession.start).getTime() / 1000;
@@ -1030,111 +1038,157 @@ function renderGamesView() {
 
     // Filter
     const q = searchQuery.trim().toLowerCase();
-    const filtered = q
-        ? enriched.filter(
-              ({ game }) =>
-                  game.name.toLowerCase().includes(q) ||
-                  game.executable.toLowerCase().includes(q)
-          )
-        : enriched;
+    const matchesQuery = ({ game }) =>
+        !q ||
+        game.name.toLowerCase().includes(q) ||
+        game.executable.toLowerCase().includes(q);
 
-    // Sort
-    filtered.sort((a, b) => {
-        if (gameSort === 'status') {
-            if (a.metrics.isRunning !== b.metrics.isRunning) {
-                return a.metrics.isRunning ? -1 : 1;
+    const sortEntries = (list) =>
+        list.sort((a, b) => {
+            if (gameSort === 'status') {
+                if (a.metrics.isRunning !== b.metrics.isRunning) {
+                    return a.metrics.isRunning ? -1 : 1;
+                }
+                return b.metrics.totalSecs - a.metrics.totalSecs;
             }
-            return b.metrics.totalSecs - a.metrics.totalSecs;
-        }
-        if (gameSort === 'recent') {
-            if (a.metrics.isRunning !== b.metrics.isRunning) {
-                return a.metrics.isRunning ? -1 : 1;
+            if (gameSort === 'recent') {
+                if (a.metrics.isRunning !== b.metrics.isRunning) {
+                    return a.metrics.isRunning ? -1 : 1;
+                }
+                return b.metrics.lastPlayedMs - a.metrics.lastPlayedMs;
             }
-            return b.metrics.lastPlayedMs - a.metrics.lastPlayedMs;
-        }
-        if (gameSort === 'name') {
+            if (gameSort === 'name') {
+                return a.game.name.localeCompare(b.game.name, undefined, { sensitivity: 'base' });
+            }
+            // Default: playtime (most played first)
+            if (b.metrics.totalSecs !== a.metrics.totalSecs) {
+                return b.metrics.totalSecs - a.metrics.totalSecs;
+            }
             return a.game.name.localeCompare(b.game.name, undefined, { sensitivity: 'base' });
-        }
-        // Default: playtime (most played first)
-        if (b.metrics.totalSecs !== a.metrics.totalSecs) {
-            return b.metrics.totalSecs - a.metrics.totalSecs;
-        }
-        return a.game.name.localeCompare(b.game.name, undefined, { sensitivity: 'base' });
-    });
+        });
+
+    const filteredActive = sortEntries(
+        enriched.filter((item) => !item.game.archived && matchesQuery(item))
+    );
+    const filteredArchived = sortEntries(
+        enriched.filter((item) => item.game.archived && matchesQuery(item))
+    );
+
+    const renderGameRow = ({ game, metrics }) => {
+        const isArchived = Boolean(game.archived);
+        const sharePct =
+            metrics.totalSecs > 0
+                ? Math.max(4, Math.round((metrics.totalSecs / maxPlaytime) * 100))
+                : 0;
+        const ofTotalPct =
+            metrics.totalSecs > 0
+                ? Math.max(1, Math.round((metrics.totalSecs / sumPlaytime) * 100))
+                : 0;
+        const sessionLabel =
+            metrics.sessionCount === 1 ? '1 session' : `${metrics.sessionCount} sessions`;
+        const lastPlayedText = metrics.isRunning
+            ? `<span class="meta-live-elapsed tabular-nums" data-live-elapsed="${escapeHtml(game.id)}">Playing · ${formatDurationCompact(metrics.liveElapsedSecs)}</span>`
+            : escapeHtml(
+                  metrics.lastPlayedMs
+                      ? formatRelativeLastPlayed(new Date(metrics.lastPlayedMs))
+                      : 'No sessions yet'
+              );
+        const rowClass = [
+            'game-row',
+            metrics.isRunning ? 'is-running' : '',
+            isArchived ? 'is-archived' : '',
+        ]
+            .filter(Boolean)
+            .join(' ');
+        const barClass = [
+            'playtime-bar-fill',
+            metrics.isRunning ? 'is-running' : '',
+            isArchived ? 'is-archived' : '',
+        ]
+            .filter(Boolean)
+            .join(' ');
+
+        const archiveActionBtn = isArchived
+            ? `<button type="button" class="row-icon-btn accent unarchive-game-btn" data-id="${escapeHtml(game.id)}" title="Unarchive game (resume tracking)" aria-label="Unarchive ${escapeHtml(game.name)}">
+                   <svg width="15" height="15"><use href="#ic-unarchive"/></svg>
+               </button>`
+            : `<button type="button" class="row-icon-btn archive-game-btn" data-id="${escapeHtml(game.id)}" title="Archive game (pause tracking)" aria-label="Archive ${escapeHtml(game.name)}">
+                   <svg width="15" height="15"><use href="#ic-archive"/></svg>
+               </button>`;
+
+        return `
+            <div class="${rowClass}" data-game-id="${escapeHtml(game.id)}">
+                <button type="button" class="game-row-main open-sessions-trigger" data-id="${escapeHtml(game.id)}">
+                    <span class="game-info">
+                        <span class="game-title-line">
+                            <span class="game-title" title="${escapeHtml(game.name)}">${escapeHtml(game.name)}</span>
+                            ${
+                                metrics.isRunning
+                                    ? '<span class="inline-live-text"><span class="live-dot" aria-hidden="true"></span>Running</span>'
+                                    : ''
+                            }
+                            ${isArchived ? '<span class="archived-badge">Archived</span>' : ''}
+                        </span>
+                        <span class="game-meta">
+                            <span class="meta-exe" title="${escapeHtml(game.executable)}">${escapeHtml(game.executable)}</span>
+                            <span class="meta-sep meta-exe-sep" aria-hidden="true">·</span>
+                            <span class="tabular-nums">${sessionLabel}</span>
+                            <span class="meta-sep" aria-hidden="true">·</span>
+                            ${lastPlayedText}
+                        </span>
+                    </span>
+                    <span class="game-playtime-col">
+                        <span class="game-total-time tabular-nums" data-live-total="${escapeHtml(game.id)}">${formatDuration(metrics.totalSecs)}</span>
+                        <span class="game-bar-row" aria-hidden="true">
+                            ${ofTotalPct > 0 ? `<span class="game-share-pct tabular-nums">${ofTotalPct}%</span>` : ''}
+                            <span class="playtime-bar-track">
+                                <span class="${barClass}" style="width:${sharePct}%"></span>
+                            </span>
+                        </span>
+                    </span>
+                </button>
+                <div class="game-row-actions">
+                    ${archiveActionBtn}
+                    <button type="button" class="row-icon-btn edit-game-btn" data-id="${escapeHtml(game.id)}" title="Edit game" aria-label="Edit ${escapeHtml(game.name)}">
+                        <svg width="15" height="15"><use href="#ic-edit"/></svg>
+                    </button>
+                    <button type="button" class="row-icon-btn danger remove-game-btn" data-id="${escapeHtml(game.id)}" title="Remove game" aria-label="Remove ${escapeHtml(game.name)}">
+                        <svg width="15" height="15"><use href="#ic-trash"/></svg>
+                    </button>
+                    <span class="row-chevron" aria-hidden="true">
+                        <svg width="16" height="16"><use href="#ic-chevron-right"/></svg>
+                    </span>
+                </div>
+            </div>
+        `;
+    };
 
     let html = '';
 
-    if (filtered.length > 0) {
-        html += `<div class="ledger-panel">`;
-        html += filtered
-            .map(({ game, metrics }) => {
-                const sharePct =
-                    metrics.totalSecs > 0
-                        ? Math.max(4, Math.round((metrics.totalSecs / maxPlaytime) * 100))
-                        : 0;
-                const ofTotalPct =
-                    metrics.totalSecs > 0
-                        ? Math.max(1, Math.round((metrics.totalSecs / sumPlaytime) * 100))
-                        : 0;
-                const sessionLabel =
-                    metrics.sessionCount === 1
-                        ? '1 session'
-                        : `${metrics.sessionCount} sessions`;
-                const lastPlayedText = metrics.isRunning
-                    ? `<span class="meta-live-elapsed tabular-nums" data-live-elapsed="${escapeHtml(game.id)}">Playing · ${formatDurationCompact(metrics.liveElapsedSecs)}</span>`
-                    : escapeHtml(
-                          metrics.lastPlayedMs
-                              ? formatRelativeLastPlayed(new Date(metrics.lastPlayedMs))
-                              : 'No sessions yet'
-                      );
+    if (filteredActive.length > 0) {
+        html += `<div class="ledger-panel">${filteredActive.map(renderGameRow).join('')}</div>`;
+    }
 
-                return `
-                    <div class="game-row${metrics.isRunning ? ' is-running' : ''}" data-game-id="${escapeHtml(game.id)}">
-                        <button type="button" class="game-row-main open-sessions-trigger" data-id="${escapeHtml(game.id)}">
-                            <span class="game-info">
-                                <span class="game-title-line">
-                                    <span class="game-title" title="${escapeHtml(game.name)}">${escapeHtml(game.name)}</span>
-                                    ${
-                                        metrics.isRunning
-                                            ? '<span class="inline-live-text"><span class="live-dot" aria-hidden="true"></span>Running</span>'
-                                            : ''
-                                    }
-                                </span>
-                                <span class="game-meta">
-                                    <span class="meta-exe" title="${escapeHtml(game.executable)}">${escapeHtml(game.executable)}</span>
-                                    <span class="meta-sep meta-exe-sep" aria-hidden="true">·</span>
-                                    <span class="tabular-nums">${sessionLabel}</span>
-                                    <span class="meta-sep" aria-hidden="true">·</span>
-                                    ${lastPlayedText}
-                                </span>
-                            </span>
-                            <span class="game-playtime-col">
-                                <span class="game-total-time tabular-nums" data-live-total="${escapeHtml(game.id)}">${formatDuration(metrics.totalSecs)}</span>
-                                <span class="game-bar-row" aria-hidden="true">
-                                    ${ofTotalPct > 0 ? `<span class="game-share-pct tabular-nums">${ofTotalPct}%</span>` : ''}
-                                    <span class="playtime-bar-track">
-                                        <span class="playtime-bar-fill${metrics.isRunning ? ' is-running' : ''}" style="width:${sharePct}%"></span>
-                                    </span>
-                                </span>
-                            </span>
-                        </button>
-                        <div class="game-row-actions">
-                            <button type="button" class="row-icon-btn edit-game-btn" data-id="${escapeHtml(game.id)}" title="Edit game" aria-label="Edit ${escapeHtml(game.name)}">
-                                <svg width="15" height="15"><use href="#ic-edit"/></svg>
-                            </button>
-                            <button type="button" class="row-icon-btn danger remove-game-btn" data-id="${escapeHtml(game.id)}" title="Remove game" aria-label="Remove ${escapeHtml(game.name)}">
-                                <svg width="15" height="15"><use href="#ic-trash"/></svg>
-                            </button>
-                            <span class="row-chevron" aria-hidden="true">
-                                <svg width="16" height="16"><use href="#ic-chevron-right"/></svg>
-                            </span>
-                        </div>
-                    </div>
-                `;
-            })
-            .join('');
-        html += `</div>`;
-    } else if (lastGames.length > 0 && q) {
+    if (filteredArchived.length > 0) {
+        const shouldOpen = Boolean(q) || archivedSectionOpen;
+        html += `
+            <details id="archived-games-section" class="archived-section"${shouldOpen ? ' open' : ''}>
+                <summary class="archived-section-toggle">
+                    <span class="archived-toggle-left">
+                        <span class="archived-chevron" aria-hidden="true">
+                            <svg width="15" height="15"><use href="#ic-chevron-right"/></svg>
+                        </span>
+                        <h2 class="section-heading">Archived games</h2>
+                        <span class="archived-count-pill tabular-nums">${filteredArchived.length}</span>
+                    </span>
+                    <span class="section-subtext">Paused · Not tracked even when running</span>
+                </summary>
+                <div class="ledger-panel">${filteredArchived.map(renderGameRow).join('')}</div>
+            </details>
+        `;
+    }
+
+    if (lastGames.length > 0 && q && filteredActive.length === 0 && filteredArchived.length === 0) {
         html += `
             <div class="empty-panel">
                 <p class="empty-title">No games match "${escapeHtml(searchQuery.trim())}"</p>
@@ -1353,11 +1407,13 @@ function renderSessionsView() {
         }
         const avgSecs = list.length > 0 ? Math.round(totalSecs / list.length) : 0;
 
-        el.detailHero?.classList.remove('is-live');
+        el.detailHero?.classList.remove('is-live', 'is-archived');
         el.sessionsTitle.textContent = gameId;
         el.detailLiveIndicator.classList.add('hidden');
+        el.detailArchivedIndicator?.classList.add('hidden');
         el.detailExecText.textContent = 'Removed game · Read-only history';
         el.copyExecBtn.classList.add('hidden');
+        el.detailArchiveGameBtn?.classList.add('hidden');
         el.detailEditGameBtn.classList.add('hidden');
         el.deleteOrphanedPageBtn.classList.remove('hidden');
         el.activeSessionBanner.classList.add('hidden');
@@ -1366,6 +1422,7 @@ function renderSessionsView() {
         el.sessionsGameStrip?.classList.remove('is-live');
         if (el.sessionsContextTitle) el.sessionsContextTitle.textContent = gameId;
         el.sessionsContextLive?.classList.add('hidden');
+        el.sessionsContextArchived?.classList.add('hidden');
         if (el.sessionsContextTotal) {
             el.sessionsContextTotal.removeAttribute('data-live-total');
             el.sessionsContextTotal.textContent = formatDuration(totalSecs);
@@ -1412,12 +1469,28 @@ function renderSessionsView() {
     }
 
     const metrics = getGameMetrics(game, nowSecs);
+    const isArchived = Boolean(game.archived);
 
     el.detailHero?.classList.toggle('is-live', metrics.isRunning);
+    el.detailHero?.classList.toggle('is-archived', isArchived);
     el.sessionsTitle.textContent = game.name;
     el.detailLiveIndicator.classList.toggle('hidden', !metrics.isRunning);
+    el.detailArchivedIndicator?.classList.toggle('hidden', !isArchived);
     el.detailExecText.textContent = game.executable;
     el.copyExecBtn.classList.remove('hidden');
+    el.detailArchiveGameBtn?.classList.remove('hidden');
+    if (el.detailArchiveLabel) {
+        el.detailArchiveLabel.textContent = isArchived ? 'Unarchive' : 'Archive';
+    }
+    if (el.detailArchiveGameBtn) {
+        el.detailArchiveGameBtn.title = isArchived
+            ? 'Unarchive game (resume tracking)'
+            : 'Archive game (pause tracking)';
+    }
+    const archiveUse = el.detailArchiveIconSvg?.querySelector('use');
+    if (archiveUse) {
+        archiveUse.setAttribute('href', isArchived ? '#ic-unarchive' : '#ic-archive');
+    }
     el.detailEditGameBtn.classList.remove('hidden');
     el.deleteOrphanedPageBtn.classList.add('hidden');
 
@@ -1427,6 +1500,7 @@ function renderSessionsView() {
     el.sessionsGameStrip?.classList.toggle('is-live', metrics.isRunning);
     if (el.sessionsContextTitle) el.sessionsContextTitle.textContent = game.name;
     el.sessionsContextLive?.classList.toggle('hidden', !metrics.isRunning);
+    el.sessionsContextArchived?.classList.toggle('hidden', !isArchived);
     if (el.sessionsContextElapsed) {
         el.sessionsContextElapsed.textContent = metrics.isRunning
             ? `Tracking · ${formatDuration(metrics.liveElapsedSecs)}`
@@ -1794,6 +1868,34 @@ function attachGamesEvents() {
         });
     });
 
+    const archivedDetails = document.getElementById('archived-games-section');
+    if (archivedDetails) {
+        archivedDetails.addEventListener('toggle', () => {
+            if (!searchQuery.trim()) {
+                archivedSectionOpen = archivedDetails.open;
+                localStorage.setItem('gtt-archived-open', String(archivedSectionOpen));
+            }
+        });
+    }
+
+    el.gameList.querySelectorAll('.archive-game-btn').forEach((btn) => {
+        btn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const id = btn.getAttribute('data-id');
+            const game = lastGames.find((g) => g.id === id);
+            if (game) await toggleGameArchived(game, true);
+        });
+    });
+
+    el.gameList.querySelectorAll('.unarchive-game-btn').forEach((btn) => {
+        btn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const id = btn.getAttribute('data-id');
+            const game = lastGames.find((g) => g.id === id);
+            if (game) await toggleGameArchived(game, false);
+        });
+    });
+
     el.gameList.querySelectorAll('.edit-game-btn').forEach((btn) => {
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -1876,6 +1978,23 @@ function attachSessionRowEvents(container) {
     });
 }
 
+async function toggleGameArchived(game, archived) {
+    try {
+        await invoke('set_game_archived', { id: game.id, archived });
+        showToast(
+            archived
+                ? `Archived ${game.name} — tracking paused`
+                : `Unarchived ${game.name} — tracking resumed`
+        );
+        await loadData({ force: true });
+    } catch (err) {
+        showToast(
+            `Failed to ${archived ? 'archive' : 'unarchive'} game: ${err}`,
+            { variant: 'error' }
+        );
+    }
+}
+
 async function handleDeleteOrphaned(gameId, returnHome) {
     const count = (lastOrphaned[gameId] || []).length;
     const confirmed = await askConfirmation({
@@ -1948,7 +2067,9 @@ function setGameFormError(msg) {
 }
 
 function renderQuickPickApps() {
-    const trackedLower = new Set(lastGames.map((g) => g.executable.toLowerCase()));
+    const trackedLower = new Set(
+        lastGames.filter((g) => !g.archived).map((g) => g.executable.toLowerCase())
+    );
     const candidates = runningProcesses
         .filter((exe) => !trackedLower.has(exe.toLowerCase()))
         .slice(0, 5);
@@ -2536,6 +2657,11 @@ el.headerPrimaryBtn.addEventListener('click', () => {
     }
 });
 
+el.detailArchiveGameBtn?.addEventListener('click', async () => {
+    const game = lastGames.find((g) => g.id === view.gameId);
+    if (game) await toggleGameArchived(game, !game.archived);
+});
+
 el.detailEditGameBtn.addEventListener('click', () => {
     const game = lastGames.find((g) => g.id === view.gameId);
     if (game) openGameDialog('edit', { game });
@@ -2628,14 +2754,16 @@ function syncSettingsDurationUI() {
     el.notifyPosValue.textContent = POSITION_LABELS[pos] || 'Bottom right';
     el.inlinePreviewSecs.textContent = secs >= 1 && secs <= 60 ? `${secs}s` : '5s';
 
-    // Populate inline preview with real most-played game if available
+    // Populate inline preview with real most-played active game if available
     const nowSecs = Math.floor(Date.now() / 1000);
-    let sample = lastGames[0] || null;
+    const activePool = lastGames.filter((g) => !g.archived);
+    const previewPool = activePool.length > 0 ? activePool : lastGames;
+    let sample = previewPool[0] || null;
     let sampleTotal = 15120;
-    if (lastGames.length > 0) {
-        let best = lastGames[0];
+    if (previewPool.length > 0) {
+        let best = previewPool[0];
         let bestSecs = -1;
-        for (const g of lastGames) {
+        for (const g of previewPool) {
             const m = getGameMetrics(g, nowSecs);
             if (m.totalSecs > bestSecs) {
                 bestSecs = m.totalSecs;

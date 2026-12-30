@@ -102,6 +102,16 @@
                 <path d="M15.2 13.25H4.8c.95-1.1 1.45-2.3 1.45-4.35a3.75 3.75 0 1 1 7.5 0c0 2.05.5 3.25 1.45 4.35z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
                 <path d="M8.35 15.75a1.85 1.85 0 0 0 3.3 0" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
             </symbol>
+            <symbol id="ic-archive" viewBox="0 0 20 20" fill="none">
+                <rect x="2.75" y="3.5" width="14.5" height="3.5" rx="1" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+                <path d="M4.25 7v8.25A1.75 1.75 0 0 0 6 17h8a1.75 1.75 0 0 0 1.75-1.75V7" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+                <path d="M8.25 10.75h3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </symbol>
+            <symbol id="ic-unarchive" viewBox="0 0 20 20" fill="none">
+                <rect x="2.75" y="3.5" width="14.5" height="3.5" rx="1" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+                <path d="M4.25 7v8.25A1.75 1.75 0 0 0 6 17h8a1.75 1.75 0 0 0 1.75-1.75V7" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+                <path d="M10 14.25V9.75M8 11.75l2-2 2 2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </symbol>
         </defs>
     </svg>
 
@@ -241,6 +251,10 @@
                     </div>
                 </div>
                 <div class="detail-top-actions">
+                    <button type="button" id="detail-archive-game-btn" class="btn-secondary">
+                        <svg id="detail-archive-icon-svg" width="15" height="15" aria-hidden="true"><use href="#ic-archive"/></svg>
+                        <span id="detail-archive-label">Archive</span>
+                    </button>
                     <button type="button" id="detail-edit-game-btn" class="btn-secondary">
                         <svg width="15" height="15" aria-hidden="true"><use href="#ic-edit"/></svg>
                         <span>Edit game</span>
@@ -263,6 +277,7 @@
                                     <span class="live-dot" aria-hidden="true"></span>
                                     Tracking
                                 </span>
+                                <span id="detail-archived-indicator" class="archived-badge hidden">Archived · Not tracking</span>
                             </div>
                             <div id="detail-exec-row" class="detail-exec-row">
                                 <span id="detail-exec-text" class="detail-exec-name"></span>
@@ -314,6 +329,7 @@
                             <span class="live-dot" aria-hidden="true"></span>
                             <span id="sessions-context-elapsed" class="tabular-nums">Tracking</span>
                         </span>
+                        <span id="sessions-context-archived" class="archived-badge hidden">Archived</span>
                     </div>
                     <span id="sessions-context-total" class="sessions-context-total tabular-nums">0h 0m 0s</span>
                 </div>

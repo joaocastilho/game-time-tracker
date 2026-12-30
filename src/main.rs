@@ -219,7 +219,7 @@ fn add_game_in(dir: &Path, name: String, executable: String) -> Result<(), Strin
     }
     if games
         .iter()
-        .any(|g| g.executable.eq_ignore_ascii_case(&trimmed_exec))
+        .any(|g| !g.archived && g.executable.eq_ignore_ascii_case(&trimmed_exec))
     {
         return Err("Executable already tracked for another game".into());
     }
@@ -228,6 +228,7 @@ fn add_game_in(dir: &Path, name: String, executable: String) -> Result<(), Strin
         id: game_id,
         name: trimmed_name,
         executable: trimmed_exec,
+        archived: false,
     });
 
     store::save(&games, &games_path).map_err(|e| format!("Save error: {}", e))?;
@@ -382,10 +383,12 @@ fn update_game_in(dir: &Path, id: String, name: String, executable: String) -> R
 
     let (trimmed_name, trimmed_exec) = validate_game_fields(&name, &executable)?;
 
-    if games
-        .iter()
-        .enumerate()
-        .any(|(i, g)| i != pos && g.executable.eq_ignore_ascii_case(&trimmed_exec))
+    let exec_changed = !games[pos].executable.eq_ignore_ascii_case(&trimmed_exec);
+    if !games[pos].archived
+        && exec_changed
+        && games.iter().enumerate().any(|(i, g)| {
+            i != pos && !g.archived && g.executable.eq_ignore_ascii_case(&trimmed_exec)
+        })
     {
         return Err("Executable already tracked for another game".into());
     }
@@ -400,6 +403,50 @@ fn update_game_in(dir: &Path, id: String, name: String, executable: String) -> R
 #[tauri::command]
 fn update_game(id: String, name: String, executable: String) -> Result<(), String> {
     update_game_in(&config::data_dir(), id, name, executable)
+}
+
+fn set_game_archived_in(dir: &Path, id: String, archived: bool) -> Result<(), String> {
+    let games_path = dir.join("games.json");
+    let state_path = dir.join("state.json");
+
+    let mut games: Vec<Game> = store::load(&games_path)
+        .map_err(|e| format!("Load error: {}", e))?
+        .unwrap_or_default();
+
+    let game = games
+        .iter_mut()
+        .find(|g| g.id == id)
+        .ok_or("Game not found")?;
+
+    game.archived = archived;
+
+    store::save(&games, &games_path).map_err(|e| format!("Save error: {}", e))?;
+
+    // When archiving, clear any active session entry from state.json so the UI
+    // immediately reflects that tracking has stopped. The tracker thread keeps
+    // its in-memory state and will finalize & persist the session on its next tick.
+    if archived {
+        match store::load::<models::State, _>(&state_path) {
+            Ok(Some(mut state)) => {
+                if state.active_sessions.remove(&id).is_some() {
+                    if let Err(e) = store::save(&state, &state_path) {
+                        log::warn!("Failed to clean state for archived game {}: {}", id, e);
+                    }
+                }
+            }
+            Ok(None) => {}
+            Err(e) => {
+                log::warn!("Failed to load state for archive cleanup: {}", e);
+            }
+        }
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+fn set_game_archived(id: String, archived: bool) -> Result<(), String> {
+    set_game_archived_in(&config::data_dir(), id, archived)
 }
 
 fn parse_session_datetime(s: &str) -> Result<chrono::DateTime<chrono::Utc>, String> {
@@ -630,9 +677,16 @@ async fn test_tracking_notification(
             .ok()
             .flatten()
             .and_then(|list| {
-                // Pick the most-played game if any exist, for a realistic preview
-                list.into_iter()
+                // Pick the most-played active game if any exist, falling back to any game
+                let active_best = list
+                    .iter()
+                    .filter(|g| !g.archived)
                     .max_by_key(|g| game_session_summary(&sessions, &g.id).0)
+                    .cloned();
+                active_best.or_else(|| {
+                    list.into_iter()
+                        .max_by_key(|g| game_session_summary(&sessions, &g.id).0)
+                })
             });
         let (tot, cnt) = sample
             .as_ref()
@@ -1150,6 +1204,7 @@ fn main() {
             remove_orphaned_session,
             get_running_processes,
             update_game,
+            set_game_archived,
             update_session,
             delete_session,
             add_session,
@@ -1509,6 +1564,58 @@ mod tests {
         fs::write(dir.join("settings.json"), "{broken").unwrap();
         let fallback = get_settings_in(&dir, &mut cache);
         assert_eq!(fallback, Settings::default());
+
+        fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn test_archive_unarchive_and_shared_executable() {
+        let dir = unique_temp_dir("archive_game");
+
+        // Add first game
+        add_game_in(&dir, "Season 1".into(), "game.exe".into()).unwrap();
+        // While active, duplicate executable is blocked
+        assert!(add_game_in(&dir, "Season 2".into(), "GAME.EXE".into()).is_err());
+
+        // Missing game returns error
+        assert!(set_game_archived_in(&dir, "does-not-exist".into(), true).is_err());
+
+        // Simulate an active session in state.json
+        let mut state = State::default();
+        state.active_sessions.insert(
+            "season-1".into(),
+            Session {
+                start: chrono::Utc::now(),
+                end: None,
+                duration_secs: 0,
+            },
+        );
+        store::save(&state, dir.join("state.json")).unwrap();
+
+        // Archive Season 1 -> succeeds and clears active_sessions in state.json
+        set_game_archived_in(&dir, "season-1".into(), true).unwrap();
+        let state_after: State = store::load(dir.join("state.json")).unwrap().unwrap();
+        assert!(!state_after.active_sessions.contains_key("season-1"));
+
+        // Now adding Season 2 with the same executable succeeds!
+        add_game_in(&dir, "Season 2".into(), "GAME.EXE".into()).unwrap();
+
+        // Unarchiving Season 1 also succeeds even though Season 2 uses the same exe
+        set_game_archived_in(&dir, "season-1".into(), false).unwrap();
+
+        let games: Vec<Game> = store::load(dir.join("games.json")).unwrap().unwrap();
+        assert_eq!(games.len(), 2);
+        assert!(!games[0].archived);
+        assert!(!games[1].archived);
+
+        // Renaming Season 1 while both are unarchived and share game.exe succeeds
+        update_game_in(
+            &dir,
+            "season-1".into(),
+            "Season 1 (Original)".into(),
+            "game.exe".into(),
+        )
+        .unwrap();
 
         fs::remove_dir_all(dir).ok();
     }

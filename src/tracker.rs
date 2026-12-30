@@ -155,11 +155,11 @@ pub(crate) fn process_tick(
     }
 
     for game in &games {
-        let is_running = running.contains(&normalize_exe(&game.executable));
+        let should_track = !game.archived && running.contains(&normalize_exe(&game.executable));
         let game_id = game.id.as_str();
         let is_active = state.active_sessions.contains_key(game_id);
 
-        if is_running && !is_active {
+        if should_track && !is_active {
             info!("Started tracking session for game: {}", game.name);
             state.active_sessions.insert(
                 game_id.to_owned(),
@@ -172,8 +172,12 @@ pub(crate) fn process_tick(
             started_games.push(game.clone());
             state_changed = true;
             active_count.store(state.active_sessions.len(), Ordering::SeqCst);
-        } else if !is_running && is_active {
-            info!("Ended session for game: {}", game.name);
+        } else if !should_track && is_active {
+            info!(
+                "Ended session for game: {}{}",
+                game.name,
+                if game.archived { " (archived)" } else { "" }
+            );
             let Some(mut session) = state.active_sessions.remove(game_id) else {
                 continue;
             };
@@ -450,6 +454,7 @@ mod tests {
             id: "elden-ring".into(),
             name: "Elden Ring".into(),
             executable: "EldenRing.exe".into(),
+            archived: false,
         }];
         store::save(&games, dir.join("games.json")).unwrap();
 
@@ -513,6 +518,7 @@ mod tests {
             id: "quick".into(),
             name: "Quick".into(),
             executable: "quick.exe".into(),
+            archived: false,
         }];
         store::save(&games, dir.join("games.json")).unwrap();
 
@@ -551,6 +557,7 @@ mod tests {
             id: "poe2".into(),
             name: "Path of Exile 2".into(),
             executable: "PathOfExileSteam.exe".into(),
+            archived: false,
         }];
         store::save(&games, dir.join("games.json")).unwrap();
 
@@ -601,6 +608,7 @@ mod tests {
             id: "kept-game".into(),
             name: "Kept Game".into(),
             executable: "kept.exe".into(),
+            archived: false,
         }];
         store::save(&games, dir.join("games.json")).unwrap();
 
@@ -765,5 +773,154 @@ mod tests {
         // Most recent (i=119) is kept, oldest (i=0..19) are dropped
         assert_eq!(kept[0].start, base + ChronoDuration::minutes(119));
         assert_eq!(kept[99].start, base + ChronoDuration::minutes(20));
+    }
+
+    #[test]
+    fn test_archived_game_not_tracked_and_shared_exe_counts_unarchived() {
+        let dir = unique_temp_dir("archived_shared_exe");
+        let games = vec![
+            Game {
+                id: "minecraft-modpack-a".into(),
+                name: "Minecraft Modpack A".into(),
+                executable: "javaw.exe".into(),
+                archived: true,
+            },
+            Game {
+                id: "minecraft-modpack-b".into(),
+                name: "Minecraft Modpack B".into(),
+                executable: "javaw.exe".into(),
+                archived: false,
+            },
+        ];
+        store::save(&games, dir.join("games.json")).unwrap();
+
+        let mut state = State::default();
+        let mut cache = CachedFile::new();
+        let active_count = AtomicUsize::new(0);
+        let t0 = Utc::now();
+
+        // Tick 1: javaw.exe is running -> only unarchived entry (B) starts
+        let started = process_tick(
+            &dir,
+            &mut state,
+            &mut cache,
+            &running_set(&["javaw.exe"]),
+            t0,
+            &active_count,
+        );
+        assert_eq!(started.len(), 1);
+        assert_eq!(started[0].id, "minecraft-modpack-b");
+        assert_eq!(active_count.load(Ordering::SeqCst), 1);
+        assert!(!state.active_sessions.contains_key("minecraft-modpack-a"));
+        assert!(state.active_sessions.contains_key("minecraft-modpack-b"));
+
+        // Tick 2: unarchive A while javaw.exe is still running -> both A and B are now active
+        let games_both_active = vec![
+            Game {
+                id: "minecraft-modpack-a".into(),
+                name: "Minecraft Modpack A".into(),
+                executable: "javaw.exe".into(),
+                archived: false,
+            },
+            Game {
+                id: "minecraft-modpack-b".into(),
+                name: "Minecraft Modpack B".into(),
+                executable: "javaw.exe".into(),
+                archived: false,
+            },
+        ];
+        store::save(&games_both_active, dir.join("games.json")).unwrap();
+
+        let t1 = t0 + ChronoDuration::seconds(100);
+        let started2 = process_tick(
+            &dir,
+            &mut state,
+            &mut cache,
+            &running_set(&["javaw.exe"]),
+            t1,
+            &active_count,
+        );
+        assert_eq!(started2.len(), 1);
+        assert_eq!(started2[0].id, "minecraft-modpack-a");
+        assert_eq!(active_count.load(Ordering::SeqCst), 2);
+        assert!(state.active_sessions.contains_key("minecraft-modpack-a"));
+        assert!(state.active_sessions.contains_key("minecraft-modpack-b"));
+
+        // Tick 3: javaw.exe stops after 120s more -> both sessions are recorded independently
+        let t2 = t1 + ChronoDuration::seconds(120);
+        process_tick(
+            &dir,
+            &mut state,
+            &mut cache,
+            &running_set(&[]),
+            t2,
+            &active_count,
+        );
+        assert_eq!(active_count.load(Ordering::SeqCst), 0);
+        assert!(state.active_sessions.is_empty());
+
+        let saved: HashMap<String, Vec<Session>> =
+            store::load(dir.join("sessions.json")).unwrap().unwrap();
+        assert_eq!(saved["minecraft-modpack-a"].len(), 1);
+        assert_eq!(saved["minecraft-modpack-a"][0].duration_secs, 120);
+        assert_eq!(saved["minecraft-modpack-b"].len(), 1);
+        assert_eq!(saved["minecraft-modpack-b"][0].duration_secs, 220);
+
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn test_archiving_running_game_ends_active_session() {
+        let dir = unique_temp_dir("archive_while_running");
+        let games = vec![Game {
+            id: "running-game".into(),
+            name: "Running Game".into(),
+            executable: "game.exe".into(),
+            archived: false,
+        }];
+        store::save(&games, dir.join("games.json")).unwrap();
+
+        let mut state = State::default();
+        let mut cache = CachedFile::new();
+        let active_count = AtomicUsize::new(0);
+        let t0 = Utc::now();
+
+        process_tick(
+            &dir,
+            &mut state,
+            &mut cache,
+            &running_set(&["game.exe"]),
+            t0,
+            &active_count,
+        );
+        assert_eq!(active_count.load(Ordering::SeqCst), 1);
+
+        // Archive the game while game.exe is still running
+        let archived_games = vec![Game {
+            id: "running-game".into(),
+            name: "Running Game".into(),
+            executable: "game.exe".into(),
+            archived: true,
+        }];
+        store::save(&archived_games, dir.join("games.json")).unwrap();
+
+        let t1 = t0 + ChronoDuration::seconds(150);
+        process_tick(
+            &dir,
+            &mut state,
+            &mut cache,
+            &running_set(&["game.exe"]),
+            t1,
+            &active_count,
+        );
+        assert_eq!(active_count.load(Ordering::SeqCst), 0);
+        assert!(state.active_sessions.is_empty());
+
+        let saved: HashMap<String, Vec<Session>> =
+            store::load(dir.join("sessions.json")).unwrap().unwrap();
+        assert_eq!(saved["running-game"].len(), 1);
+        assert_eq!(saved["running-game"][0].duration_secs, 150);
+
+        std::fs::remove_dir_all(dir).ok();
     }
 }

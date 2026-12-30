@@ -7,6 +7,8 @@ pub struct Game {
     pub id: String,
     pub name: String,
     pub executable: String,
+    #[serde(default)]
+    pub archived: bool,
 }
 
 impl Game {
@@ -138,6 +140,7 @@ mod tests {
             id: "minecraft".to_string(),
             name: "Minecraft".to_string(),
             executable: "javaw.exe".to_string(),
+            archived: false,
         };
 
         let json = serde_json::to_string(&game).unwrap();
@@ -146,6 +149,12 @@ mod tests {
         assert_eq!(game.id, loaded.id);
         assert_eq!(game.name, loaded.name);
         assert_eq!(game.executable, loaded.executable);
+        assert_eq!(game.archived, loaded.archived);
+
+        // Legacy JSON without `archived` field defaults to false
+        let legacy = r#"{"id":"mc","name":"MC","executable":"javaw.exe"}"#;
+        let legacy_loaded: Game = serde_json::from_str(legacy).unwrap();
+        assert!(!legacy_loaded.archived);
     }
 
     #[test]
